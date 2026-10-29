@@ -49,9 +49,15 @@ def select_device(device_id: Optional[str] = None) -> Any:
         except Exception as exc:
             raise SessionError(f"Device '{device_id}' not found: {exc}") from exc
 
-    # Filter candidates: prioritize USB or remote devices over pure host 'local'
-    non_local = [d for d in devices if d.type in ("usb", "remote")]
-    candidates = non_local if non_local else devices
+    # Filter candidates: prioritize USB devices (physical or emulator) over Frida internal stubs
+    usb_devices = [d for d in devices if d.type == "usb"]
+    if len(usb_devices) == 1:
+        return usb_devices[0]
+    elif len(usb_devices) > 1:
+        candidates = usb_devices
+    else:
+        non_local = [d for d in devices if d.type in ("usb", "remote")]
+        candidates = non_local if non_local else devices
 
     if not candidates:
         raise SessionError("No devices found. Ensure device is connected and frida-server is running.")
