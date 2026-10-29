@@ -24,7 +24,7 @@
 
 ## Phase 5: Web Log Viewer (Post-MVP)
 - [x] **U-001**: Scaffold viewer
-- [ ] **U-002**: Tokens + base components
+- [x] **U-002**: Tokens + base components
 - [ ] **U-003**: Schema + fixtures
 - [ ] **U-004**: Worker parser
 - [ ] **U-005**: Load screen
