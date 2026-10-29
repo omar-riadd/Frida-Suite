@@ -9,36 +9,39 @@ Build an authorized Android pentesting toolkit (`frida-suite`) to automate runti
 - `plan-change-requests.md`
 
 ## Done
-- None (Initial setup)
+- T-001: Repo and project skeleton
 
 ## In Progress
-- Initializing git repository and tracking files
+- Completed T-001, ready for T-002
 
-## Next
-1. T-001: Repo and project skeleton
-2. T-002: CLI skeleton with click
-3. T-003: Config loader
+## Next (in order)
+1. T-002: CLI skeleton with click
+2. T-003: Config loader
+3. T-004: Session manager and JSONL logger
 
 ## Decisions Made and Why
-- Combined Build Order follows `ui-plan.md` §8 (Backend Phase 1-4 first, then UI Phase 5).
-- All PCR-001 through PCR-010 change requests approved and incorporated.
-- Python packages will run in a dedicated virtual environment `.venv/`.
-- Exact versions will be pinned in `pyproject.toml` (`frida==17.21.0`).
+- Pinned `frida==17.21.0` and `frida-tools==14.10.4` matching host runtime.
+- Specified required `frida-server` version `17.21.0` in `docs/LAB_SETUP.md`.
+- Configured `.venv` with `--system-site-packages` so pre-compiled native Frida bindings work cleanly on Python 3.14 / Kali.
+- Configured `pyproject.toml` setuptools package discovery for `frida_suite`, `cli`, `core`, and `report`.
 
 ## Known Issues and UNVERIFIED
-- None at setup.
+- None.
 
 ## How to Run and Test
-- Python virtualenv setup pending in T-001.
+- Activate environment: `source .venv/bin/activate`
+- Run package: `python -c "import frida_suite"` or `frida-suite`
+- Run tests: `pytest`
 
 ## Key Files
-- `plan.md`
-- `ui-plan.md`
-- `plan-change-requests.md`
+- `pyproject.toml`
+- `SCOPE.md`
+- `docs/LAB_SETUP.md`
+- `config/default.yaml`
 - `PROGRESS.md`
-- `.gitignore`
+- `.agent/STATE.md`
 
 ## Git
 - Branch: main
-- Last commit: None (initial setup)
-- Working tree: Uncommitted initial files
+- Last commit: chore(T-001): initialize repo and project skeleton
+- Working tree: clean

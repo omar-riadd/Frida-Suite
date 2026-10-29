@@ -1,7 +1,7 @@
 # Project Progress
 
 ## Phase 1: Foundation
-- [ ] **T-001**: Repo and project skeleton
+- [x] **T-001**: Repo and project skeleton
 - [ ] **T-002**: CLI skeleton with click
 - [ ] **T-003**: Config loader
 - [ ] **T-004**: Session manager and JSONL logger
