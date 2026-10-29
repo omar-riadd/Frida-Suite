@@ -12,7 +12,7 @@
 - [x] **T-005**: Crypto hook — Cipher & docs/EVENT_SCHEMA.md
 - [x] **T-006**: Crypto hooks — Mac, MessageDigest, KeyGenerator
 - [x] **T-007**: Config-driven hook toggling end-to-end
-- [ ] **T-008**: (Stretch) Native crypto hooks via JNI
+- [x] **T-008**: (Stretch) Native crypto hooks via JNI
 
 ## Phase 3: Anti-Tamper Detection Hooks
 - [ ] **T-009**: Anti-tamper hooks — root and debugger detection

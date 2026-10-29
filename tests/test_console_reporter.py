@@ -34,6 +34,22 @@ def test_format_event_line_crypto():
     assert "(128 bytes out)" in line_dofinal
 
 
+def test_format_event_line_native_crypto():
+    reporter = ConsoleReporter()
+    line_native = reporter.format_event_line({
+        "hook": "crypto.native_evp_update",
+        "class": "libcrypto.so",
+        "method": "EVP_EncryptUpdate",
+        "args": {
+            "function": "EVP_EncryptUpdate",
+            "library": "libcrypto.so",
+            "len": 256,
+        },
+    })
+    assert "[crypto]" in line_native
+    assert "Native libcrypto.so:EVP_EncryptUpdate (256 bytes)" in line_native
+
+
 def test_format_event_line_tamper():
     reporter = ConsoleReporter()
     line_root = reporter.format_event_line({

@@ -42,6 +42,11 @@ class ConsoleReporter:
             lvl = args.get("level", "info").upper()
             msg = args.get("message", "")
             details = f"[{lvl}] {msg}"
+        elif hook == "crypto.native_evp_update":
+            func = args.get("function") or method or "EVP_Update"
+            lib = args.get("library") or cls or "native"
+            length = args.get("len", 0)
+            details = f"Native {lib}:{func} ({length} bytes)"
         elif hook.startswith("crypto."):
             op = hook.split(".", 1)[1]
             trans = args.get("transformation") or args.get("algorithm") or ""

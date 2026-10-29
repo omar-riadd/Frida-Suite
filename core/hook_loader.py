@@ -45,13 +45,21 @@ def load_enabled_hook_scripts(config: Optional[Config] = None) -> List[tuple[str
     cfg = config or load_config()
     loaded_scripts: List[tuple[str, str]] = []
 
-    # Check crypto hooks: if any crypto hook is enabled, load crypto.js
+    # Check Java crypto hooks: if any Java crypto hook is enabled, load crypto.js
     crypto_hooks = cfg.hooks.get("crypto", {})
-    if any(crypto_hooks.values()):
+    java_crypto_keys = {"cipher", "mac", "digest", "keygen"}
+    if any(crypto_hooks.get(k, False) for k in java_crypto_keys):
         crypto_path = get_hooks_dir() / "crypto.js"
         if crypto_path.is_file():
             source = load_hook_script("crypto.js", cfg)
             loaded_scripts.append(("crypto.js", source))
+
+    # Check native crypto hooks: if crypto.native is enabled, load crypto_native.js
+    if crypto_hooks.get("native", False):
+        native_path = get_hooks_dir() / "crypto_native.js"
+        if native_path.is_file():
+            source = load_hook_script("crypto_native.js", cfg)
+            loaded_scripts.append(("crypto_native.js", source))
 
     # Check antitamper hooks: if any antitamper hook is enabled, load antitamper.js
     tamper_hooks = cfg.hooks.get("antitamper", {})
