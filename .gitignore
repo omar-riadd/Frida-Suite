@@ -1,0 +1,51 @@
+# Environments and dependencies
+.venv/
+venv/
+env/
+node_modules/
+viewer/node_modules/
+
+# Python build and cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+
+# Node / Viewer build and test
+viewer/dist/
+viewer/test-results/
+
+# Secrets and environment configs
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.keystore
+*.jks
+
+# Logs and session data
+*.log
+sessions/
+*.jsonl
+
+# JSONL exceptions for committed fixtures and test data (PCR-009, C-14)
+!docs/examples/*.jsonl
+!viewer/fixtures/*.jsonl
+!viewer/src/assets/sample-session.jsonl
+
+# Re-ignore generated or sensitive fixtures
+viewer/fixtures/large.jsonl
+viewer/fixtures/real/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*~
