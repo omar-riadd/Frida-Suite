@@ -23,7 +23,7 @@
 - [x] **T-012**: Documentation and demo
 
 ## Phase 5: Web Log Viewer (Post-MVP)
-- [ ] **U-001**: Scaffold viewer
+- [x] **U-001**: Scaffold viewer
 - [ ] **U-002**: Tokens + base components
 - [ ] **U-003**: Schema + fixtures
 - [ ] **U-004**: Worker parser
