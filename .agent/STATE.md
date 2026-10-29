@@ -14,36 +14,38 @@ Build an authorized Android pentesting toolkit (`frida-suite`) to automate runti
 - T-003: Config loader
 - T-004: Session manager and JSONL logger
 - T-004a: Pre-flight framework detection
+- T-004b: Live console summary
 
 ## In Progress
-- Completed T-004a, ready for T-004b
+- Completed Phase 1 (Foundation); ready for Phase 2: T-005
 
 ## Next (in order)
-1. T-004b: Live console summary
-2. T-005: Crypto hook — Cipher & docs/EVENT_SCHEMA.md
-3. T-006: Crypto hooks — Mac, MessageDigest, KeyGenerator
+1. T-005: Crypto hook — Cipher & docs/EVENT_SCHEMA.md
+2. T-006: Crypto hooks — Mac, MessageDigest, KeyGenerator
+3. T-007: Config-driven hook toggling end-to-end
 
 ## Decisions Made and Why
-- Implemented framework detection heuristics in `core/framework_detect.py` (`detect_framework_from_modules`) scanning for indicators of Flutter (`libflutter.so`), React Native (`libreactnativejni.so`, `libhermes.so`), Xamarin (`libmonodroid.so`), and Dalvik/ART (`libart.so`).
-- Integrated framework detection into `Session.start()` so `framework` field in `session.start` contains the detected runtime (PCR-003).
-- Implemented non-Dalvik warning and tool notice (`session.note` with code `non_dalvik_framework`, PCR-010) informing users that Java-based hooks will not fire.
+- Implemented `ConsoleReporter` in `core/console_reporter.py` providing human-readable live lines (`[crypto]`, `[tamper]`, `[session]`).
+- Added configurable periodic progress tally (default every 20 events) and a structured final summary table printed on session stop or SIGINT.
+- Connected `ConsoleReporter` to `Session.on_message` and lifecycle start/stop events.
 
 ## Known Issues and UNVERIFIED
-- Detection is best-effort based on loaded shared libraries and bundle signatures.
+- None.
 
 ## How to Run and Test
 - Run tests: `.venv/bin/pytest`
-- Run CLI: `.venv/bin/frida-suite attach <package>`
+- Run CLI: `.venv/bin/frida-suite list-hooks` or `.venv/bin/frida-suite attach <pkg>`
 
 ## Key Files
-- `core/framework_detect.py`
+- `core/console_reporter.py`
 - `core/session.py`
 - `core/logger.py`
-- `tests/test_framework_detect.py`
+- `core/config.py`
+- `tests/test_console_reporter.py`
 - `PROGRESS.md`
 - `.agent/STATE.md`
 
 ## Git
 - Branch: main
-- Last commit: feat(T-004): implement session manager and JSONL logger
-- Working tree: T-004a changes staged/ready
+- Last commit: 4fb2f76 feat(T-004b): implement live console summary and reporter
+- Working tree: clean

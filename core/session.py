@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 import frida
 from core.config import Config, load_config
+from core.console_reporter import ConsoleReporter
 from core.framework_detect import detect_framework, FRAMEWORK_DALVIK, FRAMEWORK_UNKNOWN
 from core.logger import JSONLLogger
 
@@ -86,6 +87,7 @@ class Session:
         self.output_path = Path(output_path) if output_path else get_default_session_path(package)
         self.device_id = device_id
         self.logger = JSONLLogger(filepath=self.output_path, limits=self.config.limits)
+        self.reporter = ConsoleReporter(summary_interval=20, enabled=True)
         self.device: Optional[Any] = None
         self.frida_session: Optional[Any] = None
         self.scripts: List[Any] = []
@@ -98,9 +100,13 @@ class Session:
         if message.get("type") == "send":
             payload = message.get("payload")
             if isinstance(payload, dict):
-                self.logger.log_event(payload)
+                logged = self.logger.log_event(payload)
+                if logged:
+                    self.reporter.on_event(logged)
             elif isinstance(payload, str):
-                self.logger.log_event({"hook": "script.message", "args": {"message": payload}})
+                logged = self.logger.log_event({"hook": "script.message", "args": {"message": payload}})
+                if logged:
+                    self.reporter.on_event(logged)
         elif message.get("type") == "error":
             description = message.get("description", str(message))
             stack = message.get("stack")
@@ -114,7 +120,9 @@ class Session:
             }
             if stack:
                 event["stack_trace"] = stack.splitlines()
-            self.logger.log_event(event)
+            logged = self.logger.log_event(event)
+            if logged:
+                self.reporter.on_event(logged)
 
     def _setup_signal_handler(self) -> None:
         """Register clean SIGINT handler for Ctrl+C."""
@@ -197,7 +205,7 @@ class Session:
         detected_framework = framework or detect_framework(self.frida_session)
 
         # Log session.start event with detected framework as first record
-        self.logger.log_session_start(
+        start_rec = self.logger.log_session_start(
             package=self.package,
             device_id=self.device.id,
             mode=self.mode,
@@ -207,6 +215,7 @@ class Session:
             log_raw_keys=self.config.security.log_raw_keys,
             enabled_hooks=self.config.get_enabled_hooks(),
         )
+        self.reporter.on_event(start_rec)
 
         # Non-Dalvik framework warning and tool notice (PCR-010)
         if detected_framework not in (FRAMEWORK_DALVIK, FRAMEWORK_UNKNOWN):
@@ -214,7 +223,7 @@ class Session:
                 f"Non-Dalvik framework detected ({detected_framework}); Java-based hooks will not fire."
             )
             print(f"[!] Warning: {warning_msg}")
-            self.logger.log_event({
+            note_rec = self.logger.log_event({
                 "hook": "session.note",
                 "args": {
                     "level": "warning",
@@ -222,6 +231,8 @@ class Session:
                     "message": warning_msg,
                 },
             })
+            if note_rec:
+                self.reporter.on_event(note_rec)
 
         self._setup_signal_handler()
 
@@ -260,7 +271,8 @@ class Session:
             self.frida_session = None
 
         if not self.logger.is_closed:
-            self.logger.log_session_end(reason=reason)
-            print(f"Session finished ({reason}). Log file: {self.output_path}")
+            end_rec = self.logger.log_session_end(reason=reason)
+            self.reporter.on_event(end_rec)
+            self.reporter.print_final_summary(output_path=str(self.output_path))
 
         self._stop_event.set()
