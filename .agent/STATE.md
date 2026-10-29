@@ -1,10 +1,10 @@
-# Project State (updated: 2026-10-29 23:54:00 +03:00)
+# Project State (updated: 2026-10-30 00:00:00 +03:00)
 
 ## Goal
 Authorized Android penetration testing toolkit (`frida-suite`) to automate runtime crypto API inspection and anti-tamper detection, paired with a local static web log viewer. Python 3.14/3.11+, Frida 17.21.0, Kali Linux.
 
 ## Plan file
-plan.md | Current phase: Phase 4 (Reporting + Polish)
+plan.md | Status: All MVP Tasks Complete (Phases 1 - 4). Ready for Phase 5 (Web Log Viewer in ui-plan.md)
 
 ## Done
 - T-001: Repo and project skeleton | e7bd304
@@ -21,14 +21,16 @@ plan.md | Current phase: Phase 4 (Reporting + Polish)
 - Device auto-selection fix: prioritize USB devices | 0e8c634
 - T-010: Anti-tamper hooks — SSL pinning detection & static analysis | f35fb82
 - T-011: Report generator and golden test fixture | 4d4a499
+- T-012: Documentation and demo lab guide | 3054ed5
 
 ## In progress
-- Ready to start T-012 (Documentation and demo lab guide)
+- MVP complete. Ready to proceed with Post-MVP Phase 5 (Web Log Viewer from ui-plan.md) or hand off.
 
 ## Next (in order)
-1. T-012: Documentation and demo lab guide
+1. Post-MVP Phase 5: Web Log Viewer (see ui-plan.md tasks U-001 through U-014)
 
 ## Decisions made (and why)
+- Comprehensive README and LAB_SETUP.md provide end-to-end instructions for setup, configuration, AVD/frida-server deployment, and lab target testing.
 - Report generator in `report/generator.py` parses `.jsonl` session logs, gracefully skipping damaged lines, grouping events by category/hook, tracking distinct algorithms (`args.transformation` else `args.algorithm`), and rendering a structured Markdown report via Jinja2 (`report/templates/session_report.md.j2`).
 - Shared contract fixture (`docs/examples/session-example.jsonl` and `docs/examples/expected-summary.json`) establishes a single source of truth across Python backend tests and upcoming TypeScript viewer tests (PCR-009).
 - Observational SSL pinning detection in `hooks/antitamper.js`: logs custom `X509TrustManager.checkServerTrusted` and `okhttp3.CertificatePinner.check` without modifying return values or suppressing exceptions (no bypass).
@@ -46,6 +48,8 @@ plan.md | Current phase: Phase 4 (Reporting + Polish)
 - Run CLI capture: `.venv/bin/frida-suite attach <pkg> [--apk <path>]` or `.venv/bin/frida-suite spawn <pkg> [--apk <path>]`
 
 ## Key files
+- `README.md`: Complete user guide, architecture diagram, hook directory, and usage examples
+- `docs/LAB_SETUP.md`: Comprehensive AVD, frida-server, and lab target configuration guide
 - `report/generator.py`: Session log parser and Markdown report renderer
 - `report/templates/session_report.md.j2`: Jinja2 template for Markdown session summary
 - `docs/examples/session-example.jsonl`: Shared contract fixture log covering all hooks
@@ -60,6 +64,6 @@ plan.md | Current phase: Phase 4 (Reporting + Polish)
 
 ## Git
 - Branch: main
-- Last commit: 4d4a499 feat(T-011): implement report generator and shared contract fixture
+- Last commit: 3054ed5 docs(T-012): complete comprehensive README and lab setup documentation
 - Working tree: clean
 
