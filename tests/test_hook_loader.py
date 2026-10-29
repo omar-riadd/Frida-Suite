@@ -109,3 +109,96 @@ def test_session_injects_scripts_into_frida_session(tmp_path: Path):
     assert rec_cipher["args"]["key_hex"] == "00112233445566778899aabbccddeeff"
     assert rec_end["hook"] == "session.end"
     assert rec_end["args"]["events_written"] == 1
+
+
+def test_crypto_script_contains_all_hook_definitions():
+    code = load_hook_script("crypto.js")
+    assert "javax.crypto.Cipher" in code
+    assert "javax.crypto.Mac" in code
+    assert "java.security.MessageDigest" in code
+    assert "javax.crypto.KeyGenerator" in code
+    assert "crypto.mac_getinstance" in code
+    assert "crypto.mac_init" in code
+    assert "crypto.mac_dofinal" in code
+    assert "crypto.digest_getinstance" in code
+    assert "crypto.digest_digest" in code
+    assert "crypto.keygen_getinstance" in code
+    assert "crypto.keygen_generatekey" in code
+
+
+def test_session_records_mac_digest_keygen_events(tmp_path: Path):
+    log_file = tmp_path / "extended_crypto.jsonl"
+    mock_dev = MagicMock()
+    mock_dev.id = "mock-dev"
+    mock_session = MagicMock()
+    mock_dev.attach.return_value = mock_session
+    mock_session.enumerate_modules.return_value = []
+
+    with patch("core.session.select_device", return_value=mock_dev):
+        session = Session(package="com.example.cryptoapp", mode="attach", output_path=log_file)
+        session.start()
+
+        # 1. Mac event
+        session.on_message({
+            "type": "send",
+            "payload": {
+                "hook": "crypto.mac_dofinal",
+                "class": "javax.crypto.Mac",
+                "method": "doFinal",
+                "args": {
+                    "algorithm": "HmacSHA256",
+                    "input_len": 32,
+                    "output_hex": "1122334455667788",
+                },
+            },
+        }, None)
+
+        # 2. Digest event
+        session.on_message({
+            "type": "send",
+            "payload": {
+                "hook": "crypto.digest_digest",
+                "class": "java.security.MessageDigest",
+                "method": "digest",
+                "args": {
+                    "algorithm": "SHA-256",
+                    "input_len": 16,
+                    "input_hex": "aabbccdd",
+                    "output_hex": "eeff001122334455",
+                },
+            },
+        }, None)
+
+        # 3. Keygen event without raw keys (default config: log_raw_keys = False)
+        session.on_message({
+            "type": "send",
+            "payload": {
+                "hook": "crypto.keygen_generatekey",
+                "class": "javax.crypto.KeyGenerator",
+                "method": "generateKey",
+                "args": {
+                    "algorithm": "AES",
+                    "key_size": 256,
+                },
+            },
+        }, None)
+
+        session.stop()
+
+    lines = log_file.read_text(encoding="utf-8").strip().splitlines()
+    assert len(lines) == 5  # start + 3 crypto events + end
+    records = [json.loads(line) for line in lines]
+
+    assert records[1]["hook"] == "crypto.mac_dofinal"
+    assert records[1]["args"]["algorithm"] == "HmacSHA256"
+
+    assert records[2]["hook"] == "crypto.digest_digest"
+    assert records[2]["args"]["algorithm"] == "SHA-256"
+
+    assert records[3]["hook"] == "crypto.keygen_generatekey"
+    assert records[3]["args"]["algorithm"] == "AES"
+    assert records[3]["args"]["key_size"] == 256
+    assert "key_hex" not in records[3]["args"]
+
+    assert records[4]["hook"] == "session.end"
+    assert records[4]["args"]["events_written"] == 3

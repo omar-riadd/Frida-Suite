@@ -1,6 +1,6 @@
 /**
  * Frida script for intercepting Java Cryptography Architecture (JCA) APIs.
- * Hooks: javax.crypto.Cipher
+ * Hooks: javax.crypto.Cipher, javax.crypto.Mac, java.security.MessageDigest, javax.crypto.KeyGenerator
  */
 
 (function () {
@@ -9,11 +9,18 @@
     }
 
     Java.perform(function () {
-        // Configuration check
-        if (typeof CONFIG !== "undefined" && CONFIG.hooks && CONFIG.hooks.crypto) {
-            if (CONFIG.hooks.crypto.cipher === false) {
-                return;
+        function isHookEnabled(name) {
+            if (typeof CONFIG === "undefined" || !CONFIG.hooks || !CONFIG.hooks.crypto) {
+                return true;
             }
+            return CONFIG.hooks.crypto[name] !== false;
+        }
+
+        function shouldLogRawKeys() {
+            if (typeof CONFIG === "undefined" || !CONFIG.security) {
+                return false;
+            }
+            return CONFIG.security.log_raw_keys === true;
         }
 
         var maxLoggedBytes = (typeof CONFIG !== "undefined" && CONFIG.limits && CONFIG.limits.max_logged_bytes) ? CONFIG.limits.max_logged_bytes : 512;
@@ -36,7 +43,6 @@
                 var Thread = Java.use("java.lang.Thread");
                 var trace = Thread.currentThread().getStackTrace();
                 var frames = [];
-                // Skip the top Frida/Thread frames
                 for (var i = 3; i < trace.length; i++) {
                     frames.push(trace[i].toString());
                 }
@@ -56,210 +62,432 @@
             }
         }
 
-        var Cipher = null;
-        try {
-            Cipher = Java.use("javax.crypto.Cipher");
-        } catch (e) {
-            return;
-        }
-
-        // 1. Hook Cipher.getInstance
-        var getInstanceOverloads = Cipher.getInstance.overloads;
-        for (var i = 0; i < getInstanceOverloads.length; i++) {
-            getInstanceOverloads[i].implementation = function () {
-                var transformation = arguments[0] ? arguments[0].toString() : "unknown";
-                var result = this.getInstance.apply(this, arguments);
-
-                try {
-                    send({
-                        schema_version: 1,
-                        timestamp: new Date().toISOString(),
-                        hook: "crypto.cipher_getinstance",
-                        class: "javax.crypto.Cipher",
-                        method: "getInstance",
-                        args: {
-                            transformation: transformation
-                        },
-                        stack_trace: getStackTrace()
-                    });
-                } catch (err) {}
-
-                return result;
-            };
-        }
-
-        // Helper to extract key and IV from init arguments
-        function parseInitArgs(cipherInstance, args) {
-            var details = {
-                opmode: "UNKNOWN",
-                transformation: null,
-                key_algorithm: null,
-                key_hex: null,
-                iv_hex: null
-            };
-
+        // =========================================================================
+        // 1. javax.crypto.Cipher
+        // =========================================================================
+        if (isHookEnabled("cipher")) {
             try {
-                details.transformation = cipherInstance.getAlgorithm();
+                var Cipher = Java.use("javax.crypto.Cipher");
+
+                var getInstanceOverloads = Cipher.getInstance.overloads;
+                for (var i = 0; i < getInstanceOverloads.length; i++) {
+                    getInstanceOverloads[i].implementation = function () {
+                        var transformation = arguments[0] ? arguments[0].toString() : "unknown";
+                        var result = this.getInstance.apply(this, arguments);
+
+                        try {
+                            send({
+                                schema_version: 1,
+                                timestamp: new Date().toISOString(),
+                                hook: "crypto.cipher_getinstance",
+                                class: "javax.crypto.Cipher",
+                                method: "getInstance",
+                                args: { transformation: transformation },
+                                stack_trace: getStackTrace()
+                            });
+                        } catch (err) {}
+
+                        return result;
+                    };
+                }
+
+                function parseInitArgs(cipherInstance, args) {
+                    var details = {
+                        opmode: "UNKNOWN",
+                        transformation: null,
+                        key_algorithm: null,
+                        key_hex: null,
+                        iv_hex: null
+                    };
+
+                    try { details.transformation = cipherInstance.getAlgorithm(); } catch (e) {}
+
+                    if (args.length > 0 && typeof args[0] === "number") {
+                        details.opmode = resolveOpmode(args[0]);
+                    }
+
+                    if (args.length > 1 && args[1] !== null) {
+                        try {
+                            var keyObj = args[1];
+                            if (keyObj.getAlgorithm) {
+                                details.key_algorithm = keyObj.getAlgorithm();
+                            }
+                            if (keyObj.getEncoded) {
+                                var encoded = keyObj.getEncoded();
+                                if (encoded) {
+                                    details.key_hex = bytesToHex(encoded, maxLoggedBytes);
+                                }
+                            }
+                        } catch (e) {}
+                    }
+
+                    if (args.length > 2 && args[2] !== null) {
+                        try {
+                            var param = args[2];
+                            var IvParameterSpec = Java.use("javax.crypto.spec.IvParameterSpec");
+                            if (param.$className === "javax.crypto.spec.IvParameterSpec" || param instanceof IvParameterSpec) {
+                                var ivBytes = Java.cast(param, IvParameterSpec).getIV();
+                                if (ivBytes) {
+                                    details.iv_hex = bytesToHex(ivBytes, maxLoggedBytes);
+                                }
+                            }
+                        } catch (e) {}
+                    }
+
+                    if (!details.iv_hex) {
+                        try {
+                            var currentIv = cipherInstance.getIV();
+                            if (currentIv) {
+                                details.iv_hex = bytesToHex(currentIv, maxLoggedBytes);
+                            }
+                        } catch (e) {}
+                    }
+
+                    return details;
+                }
+
+                var initOverloads = Cipher.init.overloads;
+                for (var j = 0; j < initOverloads.length; j++) {
+                    initOverloads[j].implementation = function () {
+                        var callArgs = arguments;
+                        var res = this.init.apply(this, callArgs);
+
+                        try {
+                            var initDetails = parseInitArgs(this, callArgs);
+                            send({
+                                schema_version: 1,
+                                timestamp: new Date().toISOString(),
+                                hook: "crypto.cipher_init",
+                                class: "javax.crypto.Cipher",
+                                method: "init",
+                                args: initDetails,
+                                stack_trace: getStackTrace()
+                            });
+                        } catch (err) {}
+
+                        return res;
+                    };
+                }
+
+                var updateOverloads = Cipher.update.overloads;
+                for (var k = 0; k < updateOverloads.length; k++) {
+                    updateOverloads[k].implementation = function () {
+                        var transformation = null;
+                        try { transformation = this.getAlgorithm(); } catch (e) {}
+
+                        var inputBytes = null;
+                        var inputLen = 0;
+                        var inputHex = null;
+
+                        if (arguments.length > 0 && arguments[0] !== null) {
+                            if (arguments[0].length !== undefined) {
+                                inputBytes = arguments[0];
+                                inputLen = inputBytes.length;
+                                inputHex = bytesToHex(inputBytes, maxLoggedBytes);
+                            }
+                        }
+
+                        var res = this.update.apply(this, arguments);
+
+                        try {
+                            var outputLen = res ? res.length : 0;
+                            var outputHex = res ? bytesToHex(res, maxLoggedBytes) : null;
+
+                            send({
+                                schema_version: 1,
+                                timestamp: new Date().toISOString(),
+                                hook: "crypto.cipher_update",
+                                class: "javax.crypto.Cipher",
+                                method: "update",
+                                args: {
+                                    transformation: transformation,
+                                    input_len: inputLen,
+                                    output_len: outputLen,
+                                    input_hex: inputHex,
+                                    output_hex: outputHex
+                                },
+                                stack_trace: getStackTrace()
+                            });
+                        } catch (err) {}
+
+                        return res;
+                    };
+                }
+
+                var doFinalOverloads = Cipher.doFinal.overloads;
+                for (var m = 0; m < doFinalOverloads.length; m++) {
+                    doFinalOverloads[m].implementation = function () {
+                        var transformation = null;
+                        try { transformation = this.getAlgorithm(); } catch (e) {}
+
+                        var inputBytes = null;
+                        var inputLen = 0;
+                        var inputHex = null;
+
+                        if (arguments.length > 0 && arguments[0] !== null) {
+                            if (arguments[0].length !== undefined) {
+                                inputBytes = arguments[0];
+                                inputLen = inputBytes.length;
+                                inputHex = bytesToHex(inputBytes, maxLoggedBytes);
+                            }
+                        }
+
+                        var res = this.doFinal.apply(this, arguments);
+
+                        try {
+                            var outputLen = (res && res.length !== undefined) ? res.length : 0;
+                            var outputHex = res ? bytesToHex(res, maxLoggedBytes) : null;
+
+                            send({
+                                schema_version: 1,
+                                timestamp: new Date().toISOString(),
+                                hook: "crypto.cipher_dofinal",
+                                class: "javax.crypto.Cipher",
+                                method: "doFinal",
+                                args: {
+                                    transformation: transformation,
+                                    input_len: inputLen,
+                                    output_len: outputLen,
+                                    input_hex: inputHex,
+                                    output_hex: outputHex
+                                },
+                                stack_trace: getStackTrace()
+                            });
+                        } catch (err) {}
+
+                        return res;
+                    };
+                }
             } catch (e) {}
-
-            if (args.length > 0 && typeof args[0] === "number") {
-                details.opmode = resolveOpmode(args[0]);
-            }
-
-            if (args.length > 1 && args[1] !== null) {
-                try {
-                    var keyObj = args[1];
-                    if (keyObj.getAlgorithm) {
-                        details.key_algorithm = keyObj.getAlgorithm();
-                    }
-                    if (keyObj.getEncoded) {
-                        var encoded = keyObj.getEncoded();
-                        if (encoded) {
-                            details.key_hex = bytesToHex(encoded, maxLoggedBytes);
-                        }
-                    }
-                } catch (e) {}
-            }
-
-            if (args.length > 2 && args[2] !== null) {
-                try {
-                    var param = args[2];
-                    var IvParameterSpec = Java.use("javax.crypto.spec.IvParameterSpec");
-                    if (param.$className === "javax.crypto.spec.IvParameterSpec" || param instanceof IvParameterSpec) {
-                        var ivBytes = Java.cast(param, IvParameterSpec).getIV();
-                        if (ivBytes) {
-                            details.iv_hex = bytesToHex(ivBytes, maxLoggedBytes);
-                        }
-                    }
-                } catch (e) {}
-            }
-
-            if (!details.iv_hex) {
-                try {
-                    var currentIv = cipherInstance.getIV();
-                    if (currentIv) {
-                        details.iv_hex = bytesToHex(currentIv, maxLoggedBytes);
-                    }
-                } catch (e) {}
-            }
-
-            return details;
         }
 
-        // 2. Hook Cipher.init
-        var initOverloads = Cipher.init.overloads;
-        for (var j = 0; j < initOverloads.length; j++) {
-            initOverloads[j].implementation = function () {
-                var callArgs = arguments;
-                var res = this.init.apply(this, callArgs);
+        // =========================================================================
+        // 2. javax.crypto.Mac
+        // =========================================================================
+        if (isHookEnabled("mac")) {
+            try {
+                var Mac = Java.use("javax.crypto.Mac");
 
-                try {
-                    var initDetails = parseInitArgs(this, callArgs);
-                    send({
-                        schema_version: 1,
-                        timestamp: new Date().toISOString(),
-                        hook: "crypto.cipher_init",
-                        class: "javax.crypto.Cipher",
-                        method: "init",
-                        args: initDetails,
-                        stack_trace: getStackTrace()
-                    });
-                } catch (err) {}
-
-                return res;
-            };
-        }
-
-        // 3. Hook Cipher.update
-        var updateOverloads = Cipher.update.overloads;
-        for (var k = 0; k < updateOverloads.length; k++) {
-            updateOverloads[k].implementation = function () {
-                var transformation = null;
-                try { transformation = this.getAlgorithm(); } catch (e) {}
-
-                var inputBytes = null;
-                var inputLen = 0;
-                var inputHex = null;
-
-                if (arguments.length > 0 && arguments[0] !== null) {
-                    if (arguments[0].length !== undefined) {
-                        inputBytes = arguments[0];
-                        inputLen = inputBytes.length;
-                        inputHex = bytesToHex(inputBytes, maxLoggedBytes);
-                    }
+                var macGetInstanceOverloads = Mac.getInstance.overloads;
+                for (var a = 0; a < macGetInstanceOverloads.length; a++) {
+                    macGetInstanceOverloads[a].implementation = function () {
+                        var algorithm = arguments[0] ? arguments[0].toString() : "unknown";
+                        var res = this.getInstance.apply(this, arguments);
+                        try {
+                            send({
+                                schema_version: 1,
+                                timestamp: new Date().toISOString(),
+                                hook: "crypto.mac_getinstance",
+                                class: "javax.crypto.Mac",
+                                method: "getInstance",
+                                args: { algorithm: algorithm },
+                                stack_trace: getStackTrace()
+                            });
+                        } catch (e) {}
+                        return res;
+                    };
                 }
 
-                var res = this.update.apply(this, arguments);
-
-                try {
-                    var outputLen = res ? res.length : 0;
-                    var outputHex = res ? bytesToHex(res, maxLoggedBytes) : null;
-
-                    send({
-                        schema_version: 1,
-                        timestamp: new Date().toISOString(),
-                        hook: "crypto.cipher_update",
-                        class: "javax.crypto.Cipher",
-                        method: "update",
-                        args: {
-                            transformation: transformation,
-                            input_len: inputLen,
-                            output_len: outputLen,
-                            input_hex: inputHex,
-                            output_hex: outputHex
-                        },
-                        stack_trace: getStackTrace()
-                    });
-                } catch (err) {}
-
-                return res;
-            };
-        }
-
-        // 4. Hook Cipher.doFinal
-        var doFinalOverloads = Cipher.doFinal.overloads;
-        for (var m = 0; m < doFinalOverloads.length; m++) {
-            doFinalOverloads[m].implementation = function () {
-                var transformation = null;
-                try { transformation = this.getAlgorithm(); } catch (e) {}
-
-                var inputBytes = null;
-                var inputLen = 0;
-                var inputHex = null;
-
-                if (arguments.length > 0 && arguments[0] !== null) {
-                    if (arguments[0].length !== undefined) {
-                        inputBytes = arguments[0];
-                        inputLen = inputBytes.length;
-                        inputHex = bytesToHex(inputBytes, maxLoggedBytes);
-                    }
+                var macInitOverloads = Mac.init.overloads;
+                for (var b = 0; b < macInitOverloads.length; b++) {
+                    macInitOverloads[b].implementation = function () {
+                        var res = this.init.apply(this, arguments);
+                        try {
+                            var algorithm = null;
+                            try { algorithm = this.getAlgorithm(); } catch (e) {}
+                            var keyHex = null;
+                            if (arguments.length > 0 && arguments[0] !== null) {
+                                try {
+                                    var encoded = arguments[0].getEncoded();
+                                    if (encoded) {
+                                        keyHex = bytesToHex(encoded, maxLoggedBytes);
+                                    }
+                                } catch (e) {}
+                            }
+                            send({
+                                schema_version: 1,
+                                timestamp: new Date().toISOString(),
+                                hook: "crypto.mac_init",
+                                class: "javax.crypto.Mac",
+                                method: "init",
+                                args: {
+                                    algorithm: algorithm,
+                                    key_hex: keyHex
+                                },
+                                stack_trace: getStackTrace()
+                            });
+                        } catch (e) {}
+                        return res;
+                    };
                 }
 
-                var res = this.doFinal.apply(this, arguments);
+                var macDoFinalOverloads = Mac.doFinal.overloads;
+                for (var c = 0; c < macDoFinalOverloads.length; c++) {
+                    macDoFinalOverloads[c].implementation = function () {
+                        var algorithm = null;
+                        try { algorithm = this.getAlgorithm(); } catch (e) {}
+                        var inputLen = null;
+                        if (arguments.length > 0 && arguments[0] !== null && arguments[0].length !== undefined) {
+                            inputLen = arguments[0].length;
+                        }
+                        var res = this.doFinal.apply(this, arguments);
+                        try {
+                            var outputHex = res ? bytesToHex(res, maxLoggedBytes) : null;
+                            send({
+                                schema_version: 1,
+                                timestamp: new Date().toISOString(),
+                                hook: "crypto.mac_dofinal",
+                                class: "javax.crypto.Mac",
+                                method: "doFinal",
+                                args: {
+                                    algorithm: algorithm,
+                                    input_len: inputLen,
+                                    output_hex: outputHex
+                                },
+                                stack_trace: getStackTrace()
+                            });
+                        } catch (e) {}
+                        return res;
+                    };
+                }
+            } catch (e) {}
+        }
 
-                try {
-                    var outputLen = (res && res.length !== undefined) ? res.length : 0;
-                    var outputHex = res ? bytesToHex(res, maxLoggedBytes) : null;
+        // =========================================================================
+        // 3. java.security.MessageDigest
+        // =========================================================================
+        if (isHookEnabled("digest")) {
+            try {
+                var MessageDigest = Java.use("java.security.MessageDigest");
 
-                    send({
-                        schema_version: 1,
-                        timestamp: new Date().toISOString(),
-                        hook: "crypto.cipher_dofinal",
-                        class: "javax.crypto.Cipher",
-                        method: "doFinal",
-                        args: {
-                            transformation: transformation,
-                            input_len: inputLen,
-                            output_len: outputLen,
-                            input_hex: inputHex,
-                            output_hex: outputHex
-                        },
-                        stack_trace: getStackTrace()
-                    });
-                } catch (err) {}
+                var digestGetInstanceOverloads = MessageDigest.getInstance.overloads;
+                for (var d = 0; d < digestGetInstanceOverloads.length; d++) {
+                    digestGetInstanceOverloads[d].implementation = function () {
+                        var algorithm = arguments[0] ? arguments[0].toString() : "unknown";
+                        var res = this.getInstance.apply(this, arguments);
+                        try {
+                            send({
+                                schema_version: 1,
+                                timestamp: new Date().toISOString(),
+                                hook: "crypto.digest_getinstance",
+                                class: "java.security.MessageDigest",
+                                method: "getInstance",
+                                args: { algorithm: algorithm },
+                                stack_trace: getStackTrace()
+                            });
+                        } catch (e) {}
+                        return res;
+                    };
+                }
 
-                return res;
-            };
+                var digestOverloads = MessageDigest.digest.overloads;
+                for (var f = 0; f < digestOverloads.length; f++) {
+                    digestOverloads[f].implementation = function () {
+                        var algorithm = null;
+                        try { algorithm = this.getAlgorithm(); } catch (e) {}
+                        var inputLen = null;
+                        var inputHex = null;
+                        if (arguments.length > 0 && arguments[0] !== null && arguments[0].length !== undefined) {
+                            inputLen = arguments[0].length;
+                            inputHex = bytesToHex(arguments[0], maxLoggedBytes);
+                        }
+                        var res = this.digest.apply(this, arguments);
+                        try {
+                            var outputHex = (res && res.length !== undefined) ? bytesToHex(res, maxLoggedBytes) : null;
+                            send({
+                                schema_version: 1,
+                                timestamp: new Date().toISOString(),
+                                hook: "crypto.digest_digest",
+                                class: "java.security.MessageDigest",
+                                method: "digest",
+                                args: {
+                                    algorithm: algorithm,
+                                    input_len: inputLen,
+                                    input_hex: inputHex,
+                                    output_hex: outputHex
+                                },
+                                stack_trace: getStackTrace()
+                            });
+                        } catch (e) {}
+                        return res;
+                    };
+                }
+            } catch (e) {}
+        }
+
+        // =========================================================================
+        // 4. javax.crypto.KeyGenerator
+        // =========================================================================
+        if (isHookEnabled("keygen")) {
+            try {
+                var KeyGenerator = Java.use("javax.crypto.KeyGenerator");
+
+                var keygenGetInstanceOverloads = KeyGenerator.getInstance.overloads;
+                for (var g = 0; g < keygenGetInstanceOverloads.length; g++) {
+                    keygenGetInstanceOverloads[g].implementation = function () {
+                        var algorithm = arguments[0] ? arguments[0].toString() : "unknown";
+                        var res = this.getInstance.apply(this, arguments);
+                        try {
+                            send({
+                                schema_version: 1,
+                                timestamp: new Date().toISOString(),
+                                hook: "crypto.keygen_getinstance",
+                                class: "javax.crypto.KeyGenerator",
+                                method: "getInstance",
+                                args: { algorithm: algorithm },
+                                stack_trace: getStackTrace()
+                            });
+                        } catch (e) {}
+                        return res;
+                    };
+                }
+
+                KeyGenerator.generateKey.implementation = function () {
+                    var key = this.generateKey();
+                    try {
+                        var algorithm = null;
+                        var keySize = 0;
+                        var keyHex = null;
+
+                        try { algorithm = this.getAlgorithm(); } catch (e) {}
+                        if (key) {
+                            try {
+                                if (!algorithm && key.getAlgorithm) {
+                                    algorithm = key.getAlgorithm();
+                                }
+                                if (key.getEncoded) {
+                                    var enc = key.getEncoded();
+                                    if (enc && enc.length) {
+                                        keySize = enc.length * 8;
+                                        if (shouldLogRawKeys()) {
+                                            keyHex = bytesToHex(enc, maxLoggedBytes);
+                                        }
+                                    }
+                                }
+                            } catch (e) {}
+                        }
+
+                        var eventArgs = {
+                            algorithm: algorithm || "unknown",
+                            key_size: keySize
+                        };
+                        if (keyHex !== null) {
+                            eventArgs.key_hex = keyHex;
+                        }
+
+                        send({
+                            schema_version: 1,
+                            timestamp: new Date().toISOString(),
+                            hook: "crypto.keygen_generatekey",
+                            class: "javax.crypto.KeyGenerator",
+                            method: "generateKey",
+                            args: eventArgs,
+                            stack_trace: getStackTrace()
+                        });
+                    } catch (e) {}
+                    return key;
+                };
+            } catch (e) {}
         }
     });
 })();
