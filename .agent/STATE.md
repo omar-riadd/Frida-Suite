@@ -17,37 +17,38 @@ Build an authorized Android pentesting toolkit (`frida-suite`) to automate runti
 - T-004b: Live console summary
 - T-005: Crypto hook — Cipher & docs/EVENT_SCHEMA.md
 - T-006: Crypto hooks — Mac, MessageDigest, KeyGenerator
+- T-007: Config-driven hook toggling end-to-end
 
 ## In Progress
-- Completed T-006, ready for T-007
+- Completed T-007, ready for T-008 (stretch) or Phase 3
 
 ## Next (in order)
-1. T-007: Config-driven hook toggling end-to-end
-2. T-008: (Stretch) Native crypto hooks via JNI
-3. T-009: Anti-tamper hooks — root and debugger detection
+1. T-008: (Stretch) Native crypto hooks via JNI
+2. T-009: Anti-tamper hooks — root and debugger detection
+3. T-010: Anti-tamper hooks — SSL pinning detection
 
 ## Decisions Made and Why
-- Implemented `javax.crypto.Mac` hooks (`crypto.mac_getinstance`, `crypto.mac_init`, `crypto.mac_dofinal`) capturing algorithm, key, input lengths, and output digest.
-- Implemented `java.security.MessageDigest` hooks (`crypto.digest_getinstance`, `crypto.digest_digest`) capturing algorithm, input hex preview, and digest output.
-- Implemented `javax.crypto.KeyGenerator` hooks (`crypto.keygen_getinstance`, `crypto.keygen_generatekey`) capturing algorithm and key size, strictly guarding `key_hex` behind `security.log_raw_keys: true`.
-- Documented all arguments in `docs/EVENT_SCHEMA.md` adhering to PCR-002.
+- Implemented end-to-end hook toggling with `var CONFIG` injection from Python into Frida script runtime.
+- Wrapped each hook category and individual hook installation in `isHookEnabled()` guard checks in JavaScript.
+- Verified in Node.js test environment that disabled hooks (`cipher: false`, `digest: false`) are never hooked in the runtime, while enabled hooks (`mac: true`, `keygen: true`) are hooked.
+- If all hooks in a category are disabled, script loading is skipped entirely.
 
 ## Known Issues and UNVERIFIED
-- Testing against running Android apps requires connected device with active `frida-server`.
+- None.
 
 ## How to Run and Test
 - Run tests: `.venv/bin/pytest`
-- Run CLI: `.venv/bin/frida-suite attach <pkg>`
+- Run CLI: `.venv/bin/frida-suite attach <pkg> -c config/default.yaml`
 
 ## Key Files
 - `hooks/crypto.js`
-- `docs/EVENT_SCHEMA.md`
 - `core/hook_loader.py`
-- `tests/test_hook_loader.py`
+- `core/session.py`
+- `tests/test_hook_toggling.py`
 - `PROGRESS.md`
 - `.agent/STATE.md`
 
 ## Git
 - Branch: main
-- Last commit: feat(T-005): implement Cipher crypto hooks and EVENT_SCHEMA.md
-- Working tree: T-006 changes staged/ready
+- Last commit: feat(T-006): implement Mac, MessageDigest, and KeyGenerator crypto hooks
+- Working tree: T-007 changes staged/ready

@@ -442,12 +442,14 @@
                     };
                 }
 
-                KeyGenerator.generateKey.implementation = function () {
-                    var key = this.generateKey();
-                    try {
-                        var algorithm = null;
-                        var keySize = 0;
-                        var keyHex = null;
+                var keygenOverloads = KeyGenerator.generateKey.overloads || [KeyGenerator.generateKey];
+                for (var h = 0; h < keygenOverloads.length; h++) {
+                    keygenOverloads[h].implementation = function () {
+                        var key = this.generateKey.apply(this, arguments);
+                        try {
+                            var algorithm = null;
+                            var keySize = 0;
+                            var keyHex = null;
 
                         try { algorithm = this.getAlgorithm(); } catch (e) {}
                         if (key) {
@@ -487,7 +489,8 @@
                     } catch (e) {}
                     return key;
                 };
-            } catch (e) {}
+            }
+        } catch (e) {}
         }
     });
 })();
