@@ -9,6 +9,7 @@
     "typecheck": "tsc -b",
     "lint": "eslint .",
     "test": "vitest",
+    "fixtures": "node --experimental-strip-types scripts/gen-fixtures.ts",
     "preview": "vite preview"
   },
   "dependencies": {
