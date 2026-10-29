@@ -1,10 +1,10 @@
-# Project State (updated: 2026-10-29 23:13:00 +03:00)
+# Project State (updated: 2026-10-29 23:48:00 +03:00)
 
 ## Goal
 Authorized Android penetration testing toolkit (`frida-suite`) to automate runtime crypto API inspection and anti-tamper detection, paired with a local static web log viewer. Python 3.14/3.11+, Frida 17.21.0, Kali Linux.
 
 ## Plan file
-plan.md | Current phase: Phase 3 (Anti-Tamper Detection Hooks)
+plan.md | Current phase: Phase 4 (Reporting + Polish)
 
 ## Done
 - T-001: Repo and project skeleton | e7bd304
@@ -19,37 +19,40 @@ plan.md | Current phase: Phase 3 (Anti-Tamper Detection Hooks)
 - T-008: Native crypto hooks via JNI | 2d917ff
 - T-009: Anti-tamper hooks — root & debugger | 5ca98c0
 - Device auto-selection fix: prioritize USB devices | 0e8c634
+- T-010: Anti-tamper hooks — SSL pinning detection & static analysis | f35fb82
 
 ## In progress
-- Ready to start T-010 (Anti-tamper hooks — SSL pinning detection)
+- Ready to start T-011 (Report generator and golden test fixture)
 
 ## Next (in order)
-1. T-010: Anti-tamper hooks — SSL pinning detection
-2. T-011: Report generator and golden test fixture
-3. T-012: Documentation and demo lab guide
+1. T-011: Report generator and golden test fixture
+2. T-012: Documentation and demo lab guide
 
 ## Decisions made (and why)
+- Observational SSL pinning detection in `hooks/antitamper.js`: logs custom `X509TrustManager.checkServerTrusted` and `okhttp3.CertificatePinner.check` without modifying return values or suppressing exceptions (no bypass).
+- Dynamic custom TrustManager discovery hooks into `javax.net.ssl.SSLContext.init` and `TrustManagerFactory.getTrustManagers` to capture custom classes without crashing platform conscrypt validators.
+- Static SSL pinning analysis module (`core/static_analysis.py`) checks manifest `android:networkSecurityConfig` and `<pin-set>` in referenced XML files (via decompiled directories, direct XML, or AAPT/JADX on APKs).
 - Prioritize USB devices over Frida remote socket stubs in `core/session.py` to auto-select connected AVD/USB devices.
-- Observational anti-tamper hooks in `hooks/antitamper.js` intercept and log checks without altering return values (no bypass).
-- Fallback from ART static field reads to `android.os.SystemProperties.get` inspection for emulator checks, logging `session.note` (PCR-010).
 - Config toggling injects `var CONFIG` header into Frida scripts; unneeded scripts are omitted entirely.
 
 ## Known issues / blockers / UNVERIFIED
 - None. Live AVD testing confirmed on Pixel 4a (`emulator-5554`) with `frida-server` 17.21.0 running as root.
 
 ## How to run / test
-- Run tests: `.venv/bin/pytest` (61 tests pass in 0.28s)
-- Run CLI: `.venv/bin/frida-suite attach <pkg>` or `.venv/bin/frida-suite spawn <pkg>`
+- Run tests: `.venv/bin/pytest` (70 tests pass in 0.34s)
+- Run CLI: `.venv/bin/frida-suite attach <pkg> [--apk <path>]` or `.venv/bin/frida-suite spawn <pkg> [--apk <path>]`
 
 ## Key files
 - `core/session.py`: Session orchestrator and Frida device lifecycle manager
+- `core/static_analysis.py`: Static inspection for network security config certificate pinning
 - `core/logger.py`: JSONL logger enforcing schema v1, limits, and truncation
 - `hooks/crypto.js`: Java Cipher, Mac, MessageDigest, KeyGenerator hooks
 - `hooks/crypto_native.js`: OpenSSL/BoringSSL EVP hooks via JNI
-- `hooks/antitamper.js`: Root, debugger, and emulator detection hooks
+- `hooks/antitamper.js`: Root, debugger, emulator, and SSL pinning detection hooks
 - `docs/EVENT_SCHEMA.md`: Canonical event schema and payload specifications
 
 ## Git
 - Branch: main
-- Last commit: 0e8c634 fix(core): prioritize connected USB device over Frida remote stubs
+- Last commit: f35fb82 feat(T-010): implement SSL pinning detection hooks and static analysis
 - Working tree: clean
+
