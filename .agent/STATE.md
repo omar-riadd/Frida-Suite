@@ -1,4 +1,4 @@
-# Project State (updated: 2026-10-29 23:48:00 +03:00)
+# Project State (updated: 2026-10-29 23:54:00 +03:00)
 
 ## Goal
 Authorized Android penetration testing toolkit (`frida-suite`) to automate runtime crypto API inspection and anti-tamper detection, paired with a local static web log viewer. Python 3.14/3.11+, Frida 17.21.0, Kali Linux.
@@ -20,15 +20,17 @@ plan.md | Current phase: Phase 4 (Reporting + Polish)
 - T-009: Anti-tamper hooks — root & debugger | 5ca98c0
 - Device auto-selection fix: prioritize USB devices | 0e8c634
 - T-010: Anti-tamper hooks — SSL pinning detection & static analysis | f35fb82
+- T-011: Report generator and golden test fixture | 4d4a499
 
 ## In progress
-- Ready to start T-011 (Report generator and golden test fixture)
+- Ready to start T-012 (Documentation and demo lab guide)
 
 ## Next (in order)
-1. T-011: Report generator and golden test fixture
-2. T-012: Documentation and demo lab guide
+1. T-012: Documentation and demo lab guide
 
 ## Decisions made (and why)
+- Report generator in `report/generator.py` parses `.jsonl` session logs, gracefully skipping damaged lines, grouping events by category/hook, tracking distinct algorithms (`args.transformation` else `args.algorithm`), and rendering a structured Markdown report via Jinja2 (`report/templates/session_report.md.j2`).
+- Shared contract fixture (`docs/examples/session-example.jsonl` and `docs/examples/expected-summary.json`) establishes a single source of truth across Python backend tests and upcoming TypeScript viewer tests (PCR-009).
 - Observational SSL pinning detection in `hooks/antitamper.js`: logs custom `X509TrustManager.checkServerTrusted` and `okhttp3.CertificatePinner.check` without modifying return values or suppressing exceptions (no bypass).
 - Dynamic custom TrustManager discovery hooks into `javax.net.ssl.SSLContext.init` and `TrustManagerFactory.getTrustManagers` to capture custom classes without crashing platform conscrypt validators.
 - Static SSL pinning analysis module (`core/static_analysis.py`) checks manifest `android:networkSecurityConfig` and `<pin-set>` in referenced XML files (via decompiled directories, direct XML, or AAPT/JADX on APKs).
@@ -39,10 +41,15 @@ plan.md | Current phase: Phase 4 (Reporting + Polish)
 - None. Live AVD testing confirmed on Pixel 4a (`emulator-5554`) with `frida-server` 17.21.0 running as root.
 
 ## How to run / test
-- Run tests: `.venv/bin/pytest` (70 tests pass in 0.34s)
-- Run CLI: `.venv/bin/frida-suite attach <pkg> [--apk <path>]` or `.venv/bin/frida-suite spawn <pkg> [--apk <path>]`
+- Run tests: `.venv/bin/pytest` (76 tests pass in 0.34s)
+- Run CLI report: `.venv/bin/frida-suite report docs/examples/session-example.jsonl [--out report.md]`
+- Run CLI capture: `.venv/bin/frida-suite attach <pkg> [--apk <path>]` or `.venv/bin/frida-suite spawn <pkg> [--apk <path>]`
 
 ## Key files
+- `report/generator.py`: Session log parser and Markdown report renderer
+- `report/templates/session_report.md.j2`: Jinja2 template for Markdown session summary
+- `docs/examples/session-example.jsonl`: Shared contract fixture log covering all hooks
+- `docs/examples/expected-summary.json`: Shared contract expected statistical metrics
 - `core/session.py`: Session orchestrator and Frida device lifecycle manager
 - `core/static_analysis.py`: Static inspection for network security config certificate pinning
 - `core/logger.py`: JSONL logger enforcing schema v1, limits, and truncation
@@ -53,6 +60,6 @@ plan.md | Current phase: Phase 4 (Reporting + Polish)
 
 ## Git
 - Branch: main
-- Last commit: f35fb82 feat(T-010): implement SSL pinning detection hooks and static analysis
+- Last commit: 4d4a499 feat(T-011): implement report generator and shared contract fixture
 - Working tree: clean
 
