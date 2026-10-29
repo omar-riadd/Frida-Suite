@@ -5,7 +5,7 @@
 - [x] **T-002**: CLI skeleton with click
 - [x] **T-003**: Config loader
 - [x] **T-004**: Session manager and JSONL logger
-- [ ] **T-004a**: Pre-flight framework detection
+- [x] **T-004a**: Pre-flight framework detection
 - [ ] **T-004b**: Live console summary
 
 ## Phase 2: Crypto Hooks

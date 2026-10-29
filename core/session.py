@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 import frida
 from core.config import Config, load_config
+from core.framework_detect import detect_framework, FRAMEWORK_DALVIK, FRAMEWORK_UNKNOWN
 from core.logger import JSONLLogger
 
 
@@ -137,21 +138,9 @@ class Session:
             except (ValueError, AttributeError):
                 pass
 
-    def start(self, framework: str = "unknown") -> None:
-        """Connect to device, attach or spawn package, and begin logging."""
+    def start(self, framework: Optional[str] = None) -> None:
+        """Connect to device, attach or spawn package, detect framework, and begin logging."""
         self.device = select_device(self.device_id)
-
-        # Log session.start event as the very first line
-        self.logger.log_session_start(
-            package=self.package,
-            device_id=self.device.id,
-            mode=self.mode,
-            framework=framework,
-            tool_version="0.1.0",
-            frida_version=getattr(frida, "__version__", "unknown"),
-            log_raw_keys=self.config.security.log_raw_keys,
-            enabled_hooks=self.config.get_enabled_hooks(),
-        )
 
         try:
             if self.mode == "attach":
@@ -161,18 +150,78 @@ class Session:
                 self.frida_session = self.device.attach(pid)
                 self.device.resume(pid)
         except frida.ProcessNotFoundError as exc:
+            self.logger.log_session_start(
+                package=self.package,
+                device_id=self.device.id,
+                mode=self.mode,
+                framework="unknown",
+                tool_version="0.1.0",
+                frida_version=getattr(frida, "__version__", "unknown"),
+                log_raw_keys=self.config.security.log_raw_keys,
+                enabled_hooks=self.config.get_enabled_hooks(),
+            )
             self.logger.log_session_end(reason="target_exited")
             raise SessionError(
                 f"Target package '{self.package}' is not running. Use 'frida-suite spawn {self.package}' to launch it."
             ) from exc
         except frida.ServerNotRunningError as exc:
+            self.logger.log_session_start(
+                package=self.package,
+                device_id=self.device.id,
+                mode=self.mode,
+                framework="unknown",
+                tool_version="0.1.0",
+                frida_version=getattr(frida, "__version__", "unknown"),
+                log_raw_keys=self.config.security.log_raw_keys,
+                enabled_hooks=self.config.get_enabled_hooks(),
+            )
             self.logger.log_session_end(reason="target_exited")
             raise SessionError(
                 f"frida-server is not running on device '{self.device.id}'. Start frida-server with root privileges."
             ) from exc
         except Exception as exc:
+            self.logger.log_session_start(
+                package=self.package,
+                device_id=self.device.id,
+                mode=self.mode,
+                framework="unknown",
+                tool_version="0.1.0",
+                frida_version=getattr(frida, "__version__", "unknown"),
+                log_raw_keys=self.config.security.log_raw_keys,
+                enabled_hooks=self.config.get_enabled_hooks(),
+            )
             self.logger.log_session_end(reason="target_exited")
             raise SessionError(f"Failed to {self.mode} target '{self.package}': {exc}") from exc
+
+        # Pre-flight framework detection (T-004a)
+        detected_framework = framework or detect_framework(self.frida_session)
+
+        # Log session.start event with detected framework as first record
+        self.logger.log_session_start(
+            package=self.package,
+            device_id=self.device.id,
+            mode=self.mode,
+            framework=detected_framework,
+            tool_version="0.1.0",
+            frida_version=getattr(frida, "__version__", "unknown"),
+            log_raw_keys=self.config.security.log_raw_keys,
+            enabled_hooks=self.config.get_enabled_hooks(),
+        )
+
+        # Non-Dalvik framework warning and tool notice (PCR-010)
+        if detected_framework not in (FRAMEWORK_DALVIK, FRAMEWORK_UNKNOWN):
+            warning_msg = (
+                f"Non-Dalvik framework detected ({detected_framework}); Java-based hooks will not fire."
+            )
+            print(f"[!] Warning: {warning_msg}")
+            self.logger.log_event({
+                "hook": "session.note",
+                "args": {
+                    "level": "warning",
+                    "code": "non_dalvik_framework",
+                    "message": warning_msg,
+                },
+            })
 
         self._setup_signal_handler()
 
