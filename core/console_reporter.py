@@ -86,7 +86,14 @@ class ConsoleReporter:
         elif hook.startswith("tamper."):
             tech = args.get("technique") or args.get("mechanism") or ""
             target = args.get("path") or args.get("command") or args.get("hostname") or args.get("field") or ""
-            details = f"{hook} ({tech}) {target}".strip()
+            if tech and target:
+                details = f"{hook} ({tech}) {target}"
+            elif tech:
+                details = f"{hook} ({tech})"
+            elif target:
+                details = f"{hook} {target}"
+            else:
+                details = hook
 
         else:
             if cls and method:

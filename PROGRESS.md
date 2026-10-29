@@ -15,7 +15,7 @@
 - [x] **T-008**: (Stretch) Native crypto hooks via JNI
 
 ## Phase 3: Anti-Tamper Detection Hooks
-- [ ] **T-009**: Anti-tamper hooks — root and debugger detection
+- [x] **T-009**: Anti-tamper hooks — root and debugger detection
 - [ ] **T-010**: Anti-tamper hooks — SSL pinning detection
 
 ## Phase 4: Reporting & Polish

@@ -103,8 +103,8 @@ Every line written to the session `.jsonl` file is a valid JSON object matching 
 | Hook | Technique | Arguments (`args`) |
 |---|---|---|
 | `tamper.root_check` | File check / Exec / Build tags | `technique` (`"file_exists"` \| `"exec"` \| `"build_tags"`)<br>`path` (string, optional)<br>`command` (string, optional)<br>`returned` (any, optional) |
-| `tamper.debugger_check` | Debugger check | `technique` (`"is_debugger_connected"` \| `"ptrace"`)<br>`returned` (any, optional) |
-| `tamper.emulator_check` | Hardware / Build field check | `field` (string, e.g. `"FINGERPRINT"`, `"MODEL"`, `"PRODUCT"`) |
+| `tamper.debugger_check` | Debugger check | `technique` (`"is_debugger_connected"` \| `"waiting_for_debugger"` \| `"ptrace"`)<br>`returned` (any, optional) |
+| `tamper.emulator_check` | Hardware / Build field check | `field` (string, e.g. `"FINGERPRINT"`, `"MODEL"`, `"ro.kernel.qemu"`)<br>`returned` (any, optional) |
 
 ### SSL Pinning (T-010)
 | Hook | Mechanism | Arguments (`args`) |
