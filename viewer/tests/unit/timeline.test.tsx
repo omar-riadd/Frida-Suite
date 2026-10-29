@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -183,8 +183,8 @@ describe('Timeline component', () => {
     expect(listbox).toBeTruthy();
     expect(listbox.getAttribute('tabIndex')).toBe('0');
 
-    // Virtual items rendered
-    const rows = screen.getAllByRole('option');
+    // Virtual items rendered inside events timeline listbox
+    const rows = within(listbox).getAllByRole('option');
     expect(rows.length).toBeGreaterThan(0);
 
     // Clicking an item selects it
@@ -207,17 +207,17 @@ describe('Timeline component', () => {
 
     // Press ArrowDown to select first item
     fireEvent.keyDown(listbox, { key: 'ArrowDown' });
-    let options = screen.getAllByRole('option');
+    let options = within(listbox).getAllByRole('option');
     expect(options[0].getAttribute('aria-selected')).toBe('true');
 
     // Press 'j' to select second item
     fireEvent.keyDown(listbox, { key: 'j' });
-    options = screen.getAllByRole('option');
+    options = within(listbox).getAllByRole('option');
     expect(options[1].getAttribute('aria-selected')).toBe('true');
 
     // Press 'k' to move back to first item
     fireEvent.keyDown(listbox, { key: 'k' });
-    options = screen.getAllByRole('option');
+    options = within(listbox).getAllByRole('option');
     expect(options[0].getAttribute('aria-selected')).toBe('true');
 
     // Press End to move to last item
@@ -262,12 +262,12 @@ describe('Timeline component', () => {
     expect(screen.getByText(/No matching events/i)).toBeTruthy();
     expect(screen.getByRole('status').textContent).toContain(`Showing 0 of ${events.length} events`);
 
-    // Click "Clear filters" button in empty state
-    const clearButton = screen.getByRole('button', { name: /clear filters/i });
+    // Click "Clear filters" button in empty state or filter bar
+    const clearButton = screen.getAllByRole('button', { name: /clear filters/i })[0];
     fireEvent.click(clearButton);
 
     // Events list restored
-    expect(screen.getByRole('listbox')).toBeTruthy();
+    expect(screen.getByRole('listbox', { name: /events timeline/i })).toBeTruthy();
     expect(screen.getByRole('status').textContent).toContain(`${events.length} events`);
   });
 
@@ -293,7 +293,8 @@ describe('Timeline component', () => {
     expect(screen.getByRole('status').textContent).toContain('10,000 events');
 
     // DOM row count is capped by virtualizer (< 50 rows)
-    const domRows = screen.getAllByRole('option');
+    const listbox = screen.getByRole('listbox', { name: /events timeline/i });
+    const domRows = within(listbox).getAllByRole('option');
     expect(domRows.length).toBeLessThan(50);
     expect(domRows.length).toBeGreaterThanOrEqual(20);
 

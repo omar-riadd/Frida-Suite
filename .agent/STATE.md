@@ -16,15 +16,16 @@ ui-plan.md | Current phase: Phase 5 (U-007: Overview screen)
 - U-005: Load screen (drop, pick, sample, progress bar, error banner) | 6867a73
 - U-006: Session store and stats derivation (contract tests with expected-summary.json) | 2dbe940
 - U-007: Overview screen (metadata, stat cards, algorithms, tamper checks, warnings, notes) | 920d434
-- U-008: Virtualized timeline (useVirtualizer, role=listbox, local timestamp format, DOM row cap budget)
+- U-008: Virtualized timeline (useVirtualizer, role=listbox, local timestamp format, DOM row cap budget) | 059a0f2
+- U-009: Filters and search (debounced search, category toggles, hook multi-select, clear filters)
 
 ## In progress
-- None (U-008 fully verified; ready to start U-009).
+- None (U-009 fully verified; ready to start U-010).
 
 ## Next (in order)
-1. U-009: Filters and search (debounced search, category toggles, hook multi-select)
-2. U-010: Event detail pane (args, hex view, stack trace, copy button)
-3. U-011: Keyboard and accessibility pass, plus E2E
+1. U-010: Event detail pane (args, hex view, stack trace, copy button)
+2. U-011: Keyboard and accessibility pass, plus E2E
+3. U-012: Security hardening and performance budget
 
 ## Decisions made (and why)
 - Separated pure state types/reducer (`session-reducer.ts`), context/hooks (`session-context.ts`), and provider component (`session-store.tsx`) to comply strictly with React Refresh rules.

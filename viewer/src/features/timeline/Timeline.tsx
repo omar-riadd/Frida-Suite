@@ -5,6 +5,7 @@ import { formatCount } from '../../lib/format';
 import { EmptyState } from '../../components/EmptyState';
 import { Button } from '../../components/Button';
 import { EventRow } from './EventRow';
+import { FilterBar } from './FilterBar';
 
 export const Timeline: FC = () => {
   const { state, filteredEvents, selectEvent, clearFilters } = useSessionStore();
@@ -77,9 +78,12 @@ export const Timeline: FC = () => {
   }
 
   return (
-    <div className="flex-1 flex flex-col min-h-[500px] h-[calc(100vh-130px)]">
+    <div className="flex-1 flex flex-col min-h-[500px] h-[calc(100vh-130px)] gap-2.5">
+      {/* Filter bar */}
+      <FilterBar />
+
       {/* Timeline subheader bar with count and live announcer */}
-      <div className="flex items-center justify-between pb-2 px-1 text-xs font-mono text-text-muted">
+      <div className="flex items-center justify-between px-1 text-xs font-mono text-text-muted">
         <div
           role="status"
           aria-live="polite"
