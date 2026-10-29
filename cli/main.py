@@ -18,7 +18,15 @@ def cli():
 @click.option("--device", "-s", "device_id", help="Device ID to target.")
 def attach_cmd(package: str, config: Optional[str], out: Optional[str], device_id: Optional[str]):
     """Attach and start hooking a running application."""
-    click.echo(f"attach {package}: not implemented")
+    from core.config import load_config, ConfigError
+    from core.session import Session, SessionError
+
+    try:
+        cfg = load_config(config)
+        session = Session(package=package, mode="attach", config=cfg, output_path=out, device_id=device_id)
+        session.run()
+    except (ConfigError, SessionError) as err:
+        raise click.ClickException(str(err))
 
 
 @cli.command("spawn")
@@ -28,7 +36,15 @@ def attach_cmd(package: str, config: Optional[str], out: Optional[str], device_i
 @click.option("--device", "-s", "device_id", help="Device ID to target.")
 def spawn_cmd(package: str, config: Optional[str], out: Optional[str], device_id: Optional[str]):
     """Spawn the application under Frida from the start."""
-    click.echo(f"spawn {package}: not implemented")
+    from core.config import load_config, ConfigError
+    from core.session import Session, SessionError
+
+    try:
+        cfg = load_config(config)
+        session = Session(package=package, mode="spawn", config=cfg, output_path=out, device_id=device_id)
+        session.run()
+    except (ConfigError, SessionError) as err:
+        raise click.ClickException(str(err))
 
 
 @cli.command("report")

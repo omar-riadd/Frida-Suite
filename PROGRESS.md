@@ -4,7 +4,7 @@
 - [x] **T-001**: Repo and project skeleton
 - [x] **T-002**: CLI skeleton with click
 - [x] **T-003**: Config loader
-- [ ] **T-004**: Session manager and JSONL logger
+- [x] **T-004**: Session manager and JSONL logger
 - [ ] **T-004a**: Pre-flight framework detection
 - [ ] **T-004b**: Live console summary
 

@@ -1,0 +1,217 @@
+"""Session manager and Frida lifecycle orchestrator for frida-suite."""
+
+import os
+import signal
+import sys
+import threading
+import time
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+import frida
+from core.config import Config, load_config
+from core.logger import JSONLLogger
+
+
+class SessionError(Exception):
+    """Raised when device selection or Frida session fails."""
+    pass
+
+
+def get_default_session_path(package: str) -> Path:
+    """Generate default session log path in sessions/ directory."""
+    timestamp_str = datetime.now().strftime("%Y%m%d-%H%M%S")
+    return Path("sessions") / f"{package}_{timestamp_str}.jsonl"
+
+
+def list_devices() -> List[Any]:
+    """Wrap frida.enumerate_devices() returning available devices."""
+    try:
+        return frida.enumerate_devices()
+    except Exception as exc:
+        raise SessionError(f"Failed to enumerate devices: {exc}") from exc
+
+
+def select_device(device_id: Optional[str] = None) -> Any:
+    """Select target Frida device or prompt if ambiguous."""
+    devices = list_devices()
+
+    if device_id:
+        # Search by exact ID or name
+        for dev in devices:
+            if dev.id == device_id or dev.name == device_id:
+                return dev
+        try:
+            return frida.get_device(device_id)
+        except Exception as exc:
+            raise SessionError(f"Device '{device_id}' not found: {exc}") from exc
+
+    # Filter candidates: prioritize USB or remote devices over pure host 'local'
+    non_local = [d for d in devices if d.type in ("usb", "remote")]
+    candidates = non_local if non_local else devices
+
+    if not candidates:
+        raise SessionError("No devices found. Ensure device is connected and frida-server is running.")
+
+    if len(candidates) == 1:
+        return candidates[0]
+
+    # Multiple devices available without --device specified: do not guess
+    device_lines = [f"  - {d.id} ({d.name}, type: {d.type})" for d in candidates]
+    msg = (
+        "Multiple devices connected. Please specify target with --device / -s <id>:\n"
+        + "\n".join(device_lines)
+    )
+    raise SessionError(msg)
+
+
+class Session:
+    """Manages attachment/spawning, script loading, and logging for a target app."""
+
+    def __init__(
+        self,
+        package: str,
+        mode: str = "attach",
+        config: Optional[Config] = None,
+        output_path: Optional[str | Path] = None,
+        device_id: Optional[str] = None,
+    ):
+        self.package = package
+        self.mode = mode.lower()
+        if self.mode not in ("attach", "spawn"):
+            raise SessionError(f"Invalid mode '{mode}'. Expected 'attach' or 'spawn'.")
+
+        self.config = config or load_config()
+        self.output_path = Path(output_path) if output_path else get_default_session_path(package)
+        self.device_id = device_id
+        self.logger = JSONLLogger(filepath=self.output_path, limits=self.config.limits)
+        self.device: Optional[Any] = None
+        self.frida_session: Optional[Any] = None
+        self.scripts: List[Any] = []
+        self._interrupted: bool = False
+        self._stop_event = threading.Event()
+        self._original_sigint = None
+
+    def on_message(self, message: Dict[str, Any], data: Any) -> None:
+        """Handle messages dispatched from injected Frida JavaScript scripts."""
+        if message.get("type") == "send":
+            payload = message.get("payload")
+            if isinstance(payload, dict):
+                self.logger.log_event(payload)
+            elif isinstance(payload, str):
+                self.logger.log_event({"hook": "script.message", "args": {"message": payload}})
+        elif message.get("type") == "error":
+            description = message.get("description", str(message))
+            stack = message.get("stack")
+            event: Dict[str, Any] = {
+                "hook": "session.note",
+                "args": {
+                    "level": "warning",
+                    "code": "script_error",
+                    "message": description,
+                },
+            }
+            if stack:
+                event["stack_trace"] = stack.splitlines()
+            self.logger.log_event(event)
+
+    def _setup_signal_handler(self) -> None:
+        """Register clean SIGINT handler for Ctrl+C."""
+        def sigint_handler(signum, frame):
+            self._interrupted = True
+            print("\nInterrupt received (Ctrl+C). Terminating session...")
+            self.stop(reason="interrupted")
+            self._stop_event.set()
+
+        try:
+            self._original_sigint = signal.signal(signal.SIGINT, sigint_handler)
+        except (ValueError, AttributeError):
+            # When running outside main thread, signal registration may not be permitted
+            pass
+
+    def _restore_signal_handler(self) -> None:
+        """Restore previous signal handler."""
+        if self._original_sigint is not None:
+            try:
+                signal.signal(signal.SIGINT, self._original_sigint)
+            except (ValueError, AttributeError):
+                pass
+
+    def start(self, framework: str = "unknown") -> None:
+        """Connect to device, attach or spawn package, and begin logging."""
+        self.device = select_device(self.device_id)
+
+        # Log session.start event as the very first line
+        self.logger.log_session_start(
+            package=self.package,
+            device_id=self.device.id,
+            mode=self.mode,
+            framework=framework,
+            tool_version="0.1.0",
+            frida_version=getattr(frida, "__version__", "unknown"),
+            log_raw_keys=self.config.security.log_raw_keys,
+            enabled_hooks=self.config.get_enabled_hooks(),
+        )
+
+        try:
+            if self.mode == "attach":
+                self.frida_session = self.device.attach(self.package)
+            elif self.mode == "spawn":
+                pid = self.device.spawn([self.package])
+                self.frida_session = self.device.attach(pid)
+                self.device.resume(pid)
+        except frida.ProcessNotFoundError as exc:
+            self.logger.log_session_end(reason="target_exited")
+            raise SessionError(
+                f"Target package '{self.package}' is not running. Use 'frida-suite spawn {self.package}' to launch it."
+            ) from exc
+        except frida.ServerNotRunningError as exc:
+            self.logger.log_session_end(reason="target_exited")
+            raise SessionError(
+                f"frida-server is not running on device '{self.device.id}'. Start frida-server with root privileges."
+            ) from exc
+        except Exception as exc:
+            self.logger.log_session_end(reason="target_exited")
+            raise SessionError(f"Failed to {self.mode} target '{self.package}': {exc}") from exc
+
+        self._setup_signal_handler()
+
+    def run(self, wait_seconds: Optional[float] = None) -> None:
+        """Start the session and block until interrupted or stopped."""
+        self.start()
+        print(f"Session active on {self.package} [{self.mode}]. Logging to: {self.output_path}")
+        print("Press Ctrl+C to stop.")
+
+        try:
+            if wait_seconds:
+                self._stop_event.wait(timeout=wait_seconds)
+                self.stop(reason="normal")
+            else:
+                while not self._stop_event.is_set():
+                    time.sleep(0.5)
+        except KeyboardInterrupt:
+            self.stop(reason="interrupted")
+        finally:
+            self._restore_signal_handler()
+
+    def stop(self, reason: str = "normal") -> None:
+        """Cleanly detach session, close scripts, and finalize log file."""
+        for script in self.scripts:
+            try:
+                script.unload()
+            except Exception:
+                pass
+        self.scripts.clear()
+
+        if self.frida_session:
+            try:
+                self.frida_session.detach()
+            except Exception:
+                pass
+            self.frida_session = None
+
+        if not self.logger.is_closed:
+            self.logger.log_session_end(reason=reason)
+            print(f"Session finished ({reason}). Log file: {self.output_path}")
+
+        self._stop_event.set()

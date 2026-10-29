@@ -22,15 +22,20 @@ def test_list_hooks_output():
     assert "ENABLED" in result.output
 
 
-def test_attach_stub():
+from unittest.mock import patch, MagicMock
+from core.session import SessionError
+
+def test_attach_missing_device():
     runner = CliRunner()
-    result = runner.invoke(cli, ["attach", "com.example.test"])
-    assert result.exit_code == 0
-    assert "attach com.example.test: not implemented" in result.output
+    with patch("core.session.select_device", side_effect=SessionError("No device found")):
+        result = runner.invoke(cli, ["attach", "com.example.test"])
+        assert result.exit_code != 0
+        assert "Error: No device found" in result.output
 
 
-def test_spawn_stub():
+def test_spawn_missing_device():
     runner = CliRunner()
-    result = runner.invoke(cli, ["spawn", "com.example.test"])
-    assert result.exit_code == 0
-    assert "spawn com.example.test: not implemented" in result.output
+    with patch("core.session.select_device", side_effect=SessionError("No device found")):
+        result = runner.invoke(cli, ["spawn", "com.example.test"])
+        assert result.exit_code != 0
+        assert "Error: No device found" in result.output

@@ -12,37 +12,37 @@ Build an authorized Android pentesting toolkit (`frida-suite`) to automate runti
 - T-001: Repo and project skeleton
 - T-002: CLI skeleton with click
 - T-003: Config loader
+- T-004: Session manager and JSONL logger
 
 ## In Progress
-- Completed T-003, ready for T-004
+- Completed T-004, ready for T-004a
 
 ## Next (in order)
-1. T-004: Session manager and JSONL logger
-2. T-004a: Pre-flight framework detection
-3. T-004b: Live console summary
+1. T-004a: Pre-flight framework detection
+2. T-004b: Live console summary
+3. T-005: Crypto hook — Cipher & docs/EVENT_SCHEMA.md
 
 ## Decisions Made and Why
-- Implemented YAML schema validation in `core/config.py` rejecting unknown sections, categories, hooks, or non-boolean/non-positive values.
-- Mapped hook metadata descriptions and exposed `Config.list_hooks()`, `get_enabled_hooks()`, and `is_hook_enabled()`.
-- Connected `frida-suite list-hooks` to formatted table output with clean error handling on invalid configs.
+- Implemented `JSONLLogger` in `core/logger.py` with immediate flushing, lazy file open, rate-limiting (`session.suppressed`), value truncation (`truncated: [...]`), and lifecycle events (`session.start`/`session.end`).
+- Followed PCR-001 (`schema_version: 1`), PCR-003 (`session.start`/`session.end`), PCR-004 (`session.suppressed`), PCR-005 (`truncated`), and PCR-006 (ISO 8601 UTC with ms precision).
+- Implemented `Session` in `core/session.py` with device disambiguation, clean SIGINT handling, and safe error messages on missing targets/devices.
 
 ## Known Issues and UNVERIFIED
-- None.
+- Live device attachment requires active `frida-server` on Android target (verified with mocked/simulated device tests and error paths).
 
 ## How to Run and Test
-- Run CLI: `.venv/bin/frida-suite list-hooks`
 - Run tests: `.venv/bin/pytest`
+- Run CLI: `.venv/bin/frida-suite attach com.example.test`
 
 ## Key Files
-- `core/config.py`
-- `config/default.yaml`
+- `core/logger.py`
+- `core/session.py`
 - `cli/main.py`
-- `tests/test_config.py`
-- `tests/test_cli.py`
+- `tests/test_logger.py`
 - `PROGRESS.md`
 - `.agent/STATE.md`
 
 ## Git
 - Branch: main
-- Last commit: feat(T-002): create CLI skeleton with click
-- Working tree: T-003 changes staged/ready
+- Last commit: feat(T-003): implement config loader and list-hooks command
+- Working tree: T-004 changes staged/ready
