@@ -32,7 +32,7 @@ Authorized Android penetration testing toolkit (`frida-suite`) to automate runti
 - Color contrast ratios marked UNVERIFIED until full automated axe-core audit in U-011 (designed to meet WCAG 2.2 AA).
 
 ## How to run / test
-- Backend tests: `.venv/bin/pytest` (76 passed)
+- Backend tests: `.venv/bin/pytest` (78 passed)
 - Viewer lint: `cd viewer && npm run lint`
 - Viewer typecheck: `cd viewer && npm run typecheck`
 - Viewer tests: `cd viewer && npm run test -- --run` (30 tests pass)
@@ -51,5 +51,5 @@ Authorized Android penetration testing toolkit (`frida-suite`) to automate runti
 
 ## Git
 - Branch: main
-- Last commit: 10e1ef4 chore(U-001): scaffold viewer project with vite, react, tailwind, and vitest
+- Last commit: 03d49eb feat(cli, logger): add --i-have-authorization gate and strict PCR-006 timestamp normalization
 - Working tree: clean
