@@ -40,9 +40,22 @@ def report_cmd(session_log: str, out: Optional[str]):
 
 
 @cli.command("list-hooks")
-def list_hooks_cmd():
+@click.option("--config", "-c", type=click.Path(dir_okay=False), help="Path to config YAML file.")
+def list_hooks_cmd(config: Optional[str]):
     """Show available hooks and their config keys."""
-    click.echo("list-hooks: not implemented")
+    from core.config import load_config, ConfigError
+
+    try:
+        cfg = load_config(config)
+    except ConfigError as err:
+        raise click.ClickException(str(err))
+
+    hooks = cfg.list_hooks()
+    click.echo(f"{'HOOK KEY':<26} {'STATUS':<10} {'DESCRIPTION'}")
+    click.echo("-" * 80)
+    for h in hooks:
+        status = "ENABLED" if h["enabled"] else "DISABLED"
+        click.echo(f"{h['key']:<26} {status:<10} {h['description']}")
 
 
 def main():

@@ -14,11 +14,12 @@ def test_cli_help():
     assert "list-hooks" in result.output
 
 
-def test_list_hooks_stub():
+def test_list_hooks_output():
     runner = CliRunner()
     result = runner.invoke(cli, ["list-hooks"])
     assert result.exit_code == 0
-    assert "list-hooks: not implemented" in result.output
+    assert "crypto.cipher" in result.output
+    assert "ENABLED" in result.output
 
 
 def test_attach_stub():
