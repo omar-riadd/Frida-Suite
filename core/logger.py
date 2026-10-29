@@ -13,6 +13,15 @@ def format_iso8601_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
 
 
+def normalize_timestamp(ts: Optional[str]) -> str:
+    """Ensure timestamp conforms to ISO 8601 UTC with offset (PCR-006)."""
+    if not ts:
+        return format_iso8601_now()
+    if ts.endswith("Z"):
+        return ts[:-1] + "+00:00"
+    return ts
+
+
 class JSONLLogger:
     """Manages streaming structured JSONL events to disk."""
 
@@ -84,7 +93,7 @@ class JSONLLogger:
         """Write single formatted JSON line."""
         record: Dict[str, Any] = {
             "schema_version": 1,
-            "timestamp": event.get("timestamp") or format_iso8601_now(),
+            "timestamp": normalize_timestamp(event.get("timestamp")),
             "session_id": self.session_id,
             "hook": event.get("hook", "unknown"),
         }

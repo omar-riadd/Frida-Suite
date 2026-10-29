@@ -52,3 +52,20 @@ def test_attach_with_apk_argument(tmp_path):
         assert result.exit_code == 0
         assert mock_run.called
 
+
+def test_unauthorized_target_rejected():
+    runner = CliRunner()
+    result = runner.invoke(cli, ["attach", "com.arbitrary.unauthorized.app"])
+    assert result.exit_code != 0
+    assert "not in the recognized lab allow-list" in result.output
+    assert "--i-have-authorization" in result.output
+
+
+def test_unauthorized_target_allowed_with_flag():
+    runner = CliRunner()
+    with patch("core.session.Session.run") as mock_run, \
+         patch("core.session.select_device"):
+        result = runner.invoke(cli, ["attach", "com.arbitrary.unauthorized.app", "--i-have-authorization"])
+        assert result.exit_code == 0
+        assert mock_run.called
+
