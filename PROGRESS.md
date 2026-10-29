@@ -16,11 +16,11 @@
 
 ## Phase 3: Anti-Tamper Detection Hooks
 - [x] **T-009**: Anti-tamper hooks — root and debugger detection
-- [ ] **T-010**: Anti-tamper hooks — SSL pinning detection
+- [x] **T-010**: Anti-tamper hooks — SSL pinning detection
 
 ## Phase 4: Reporting & Polish
-- [ ] **T-011**: Report generator
-- [ ] **T-012**: Documentation and demo
+- [x] **T-011**: Report generator
+- [x] **T-012**: Documentation and demo
 
 ## Phase 5: Web Log Viewer (Post-MVP)
 - [ ] **U-001**: Scaffold viewer
