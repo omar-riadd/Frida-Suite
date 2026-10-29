@@ -1,4 +1,4 @@
-import { useRef, useCallback, type FC, type KeyboardEvent } from 'react';
+import { useRef, useCallback, useMemo, type FC, type KeyboardEvent } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useSessionStore } from '../../state/session-context';
 import { formatCount } from '../../lib/format';
@@ -6,6 +6,7 @@ import { EmptyState } from '../../components/EmptyState';
 import { Button } from '../../components/Button';
 import { EventRow } from './EventRow';
 import { FilterBar } from './FilterBar';
+import { EventDetail } from '../detail/EventDetail';
 
 export const Timeline: FC = () => {
   const { state, filteredEvents, selectEvent, clearFilters } = useSessionStore();
@@ -24,6 +25,12 @@ export const Timeline: FC = () => {
     initialRect: { width: 800, height: 600 },
   });
 
+  const sessionEvents = state.session?.events;
+  const selectedEvent = useMemo(() => {
+    if (selectedId === null || !sessionEvents) return null;
+    return sessionEvents.find((e) => e.id === selectedId) ?? null;
+  }, [selectedId, sessionEvents]);
+
   const handleSelect = useCallback(
     (id: number) => {
       selectEvent(id);
@@ -32,6 +39,12 @@ export const Timeline: FC = () => {
   );
 
   const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Escape' && selectedId !== null) {
+      e.preventDefault();
+      selectEvent(null);
+      return;
+    }
+
     if (filteredEvents.length === 0) return;
 
     const currentIndex =
@@ -109,65 +122,99 @@ export const Timeline: FC = () => {
         </div>
       </div>
 
-      {/* When filtering excluded all items */}
-      {filteredEvents.length === 0 ? (
-        <div className="flex-1 flex items-center justify-center border border-border rounded-[6px] bg-surface p-8">
-          <EmptyState
-            variant="no-results"
-            title="No matching events"
-            description="No events match the current filter criteria."
-            action={
-              <Button variant="ghost" onClick={clearFilters}>
-                Clear filters
-              </Button>
-            }
-          />
+      {/* Split layout: Timeline list (left) and Detail Pane (right) */}
+      <div className="flex-1 flex gap-4 min-h-0 relative">
+        {/* Left Column: Virtualized Timeline List */}
+        <div className="flex-1 flex flex-col min-h-0 w-full lg:w-[55%] xl:w-[60%] shrink-0">
+          {filteredEvents.length === 0 ? (
+            <div className="flex-1 flex items-center justify-center border border-border rounded-[6px] bg-surface p-8">
+              <EmptyState
+                variant="no-results"
+                title="No matching events"
+                description="No events match the current filter criteria."
+                action={
+                  <Button variant="ghost" onClick={clearFilters}>
+                    Clear filters
+                  </Button>
+                }
+              />
+            </div>
+          ) : (
+            /* Virtualized List Container */
+            <div
+              ref={parentRef}
+              role="listbox"
+              aria-label="Events timeline"
+              tabIndex={0}
+              aria-activedescendant={
+                selectedId !== null ? `event-row-${selectedId}` : undefined
+              }
+              onKeyDown={handleKeyDown}
+              className="flex-1 min-h-0 overflow-y-auto border border-border rounded-[6px] bg-surface focus:outline-none focus:ring-1 focus:ring-accent"
+            >
+              <div
+                style={{
+                  height: `${virtualizer.getTotalSize()}px`,
+                  width: '100%',
+                  position: 'relative',
+                }}
+              >
+                {virtualizer.getVirtualItems().map((virtualRow) => {
+                  const event = filteredEvents[virtualRow.index];
+                  if (!event) return null;
+                  return (
+                    <EventRow
+                      key={event.id}
+                      event={event}
+                      index={virtualRow.index}
+                      totalCount={filteredEvents.length}
+                      isSelected={selectedId === event.id}
+                      onSelect={handleSelect}
+                      style={{
+                        position: 'absolute',
+                        top: 0,
+                        left: 0,
+                        width: '100%',
+                        height: `${virtualRow.size}px`,
+                        transform: `translateY(${virtualRow.start}px)`,
+                      }}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
-      ) : (
-        /* Virtualized List Container */
-        <div
-          ref={parentRef}
-          role="listbox"
-          aria-label="Events timeline"
-          tabIndex={0}
-          aria-activedescendant={
-            selectedId !== null ? `event-row-${selectedId}` : undefined
-          }
-          onKeyDown={handleKeyDown}
-          className="flex-1 min-h-0 overflow-y-auto border border-border rounded-[6px] bg-surface focus:outline-none focus:ring-1 focus:ring-accent"
-        >
+
+        {/* Right Column: Desktop Detail Pane (≥1024px) */}
+        <div className="hidden lg:flex flex-col min-h-0 lg:w-[45%] xl:w-[40%] shrink-0">
+          {selectedEvent ? (
+            <EventDetail event={selectedEvent} />
+          ) : (
+            <div className="flex-1 flex items-center justify-center border border-border rounded-[6px] bg-surface p-8 text-center">
+              <EmptyState
+                variant="none-selected"
+                title="No event selected"
+                description="Select an event from the timeline to inspect arguments and stack trace."
+              />
+            </div>
+          )}
+        </div>
+
+        {/* Mobile/Tablet Modal Overlay (<1024px) */}
+        {selectedEvent && (
           <div
-            style={{
-              height: `${virtualizer.getTotalSize()}px`,
-              width: '100%',
-              position: 'relative',
-            }}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Event detail overlay"
+            className="lg:hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-xs p-4 flex items-center justify-center"
           >
-            {virtualizer.getVirtualItems().map((virtualRow) => {
-              const event = filteredEvents[virtualRow.index];
-              if (!event) return null;
-              return (
-                <EventRow
-                  key={event.id}
-                  event={event}
-                  index={virtualRow.index}
-                  totalCount={filteredEvents.length}
-                  isSelected={selectedId === event.id}
-                  onSelect={handleSelect}
-                  style={{
-                    position: 'absolute',
-                    top: 0,
-                    left: 0,
-                    width: '100%',
-                    height: `${virtualRow.size}px`,
-                    transform: `translateY(${virtualRow.start}px)`,
-                  }}
-                />
-              );
-            })}
+            <div className="w-full max-w-2xl h-[85vh] shadow-2xl">
+              <EventDetail event={selectedEvent} onClose={() => selectEvent(null)} />
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 };

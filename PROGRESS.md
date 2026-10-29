@@ -32,7 +32,7 @@
 - [x] **U-007**: Overview screen
 - [x] **U-008**: Virtualized timeline
 - [x] **U-009**: Filters and search
-- [ ] **U-010**: Event detail pane
+- [x] **U-010**: Event detail pane
 - [ ] **U-011**: Keyboard and accessibility pass, plus E2E
 - [ ] **U-012**: Security hardening and performance budget
 - [ ] **U-013**: Real-session swap, CI job and docs

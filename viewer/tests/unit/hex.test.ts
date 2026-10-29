@@ -1,0 +1,74 @@
+import { describe, it, expect } from 'vitest';
+import { formatHexDump } from '../../src/lib/hex';
+
+describe('formatHexDump', () => {
+  it('formats standard hex string into 16-byte lines with offset and ASCII', () => {
+    // 16 bytes: 00..0f
+    const hex = '000102030405060708090a0b0c0d0e0f';
+    const dump = formatHexDump(hex);
+
+    expect(dump.byteCount).toBe(16);
+    expect(dump.lines).toHaveLength(1);
+    expect(dump.lines[0].offset).toBe('00000000');
+    expect(dump.lines[0].hexBytes).toEqual([
+      '00', '01', '02', '03', '04', '05', '06', '07',
+      '08', '09', '0a', '0b', '0c', '0d', '0e', '0f',
+    ]);
+    // Non-printable control characters represented as '.'
+    expect(dump.lines[0].ascii).toBe('................');
+  });
+
+  it('renders printable ASCII characters correctly', () => {
+    // "Hello World!" in hex: 48 65 6c 6c 6f 20 57 6f 72 6c 64 21
+    const hex = '48656c6c6f20576f726c6421';
+    const dump = formatHexDump(hex);
+
+    expect(dump.byteCount).toBe(12);
+    expect(dump.lines[0].ascii).toBe('Hello World!');
+  });
+
+  it('splits multiline buffers across 16-byte boundaries', () => {
+    // 34 bytes (should produce 3 lines: 16, 16, 2)
+    const hex = 'aa'.repeat(34);
+    const dump = formatHexDump(hex);
+
+    expect(dump.byteCount).toBe(34);
+    expect(dump.lines).toHaveLength(3);
+    expect(dump.lines[0].offset).toBe('00000000');
+    expect(dump.lines[0].hexBytes).toHaveLength(16);
+    expect(dump.lines[1].offset).toBe('00000010');
+    expect(dump.lines[1].hexBytes).toHaveLength(16);
+    expect(dump.lines[2].offset).toBe('00000020');
+    expect(dump.lines[2].hexBytes).toHaveLength(2);
+  });
+
+  it('handles odd-length hex strings by padding trailing nibble', () => {
+    const hex = 'abc'; // 3 chars -> padded to 'abc0'
+    const dump = formatHexDump(hex);
+
+    expect(dump.byteCount).toBe(2);
+    expect(dump.lines[0].hexBytes).toEqual(['ab', 'c0']);
+  });
+
+  it('strips delimiters, 0x prefixes, spaces, and colons', () => {
+    const hex = '0xDE:AD:BE:EF 01 02';
+    const dump = formatHexDump(hex);
+
+    expect(dump.byteCount).toBe(6);
+    expect(dump.lines[0].hexBytes).toEqual(['de', 'ad', 'be', 'ef', '01', '02']);
+  });
+
+  it('handles non-hex characters gracefully by replacing them with 0', () => {
+    const hex = 'zzff'; // 'zz' non-hex -> '00ff'
+    const dump = formatHexDump(hex);
+
+    expect(dump.byteCount).toBe(2);
+    expect(dump.lines[0].hexBytes).toEqual(['00', 'ff']);
+  });
+
+  it('returns empty lines array for empty or non-string inputs', () => {
+    expect(formatHexDump('')).toEqual({ lines: [], byteCount: 0 });
+    expect(formatHexDump('   ')).toEqual({ lines: [], byteCount: 0 });
+    expect(formatHexDump(null as unknown as string)).toEqual({ lines: [], byteCount: 0 });
+  });
+});
