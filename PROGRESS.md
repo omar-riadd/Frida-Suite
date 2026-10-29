@@ -28,7 +28,7 @@
 - [x] **U-003**: Schema + fixtures
 - [x] **U-004**: Worker parser
 - [x] **U-005**: Load screen
-- [ ] **U-006**: Store + stats
+- [x] **U-006**: Store + stats
 - [ ] **U-007**: Overview screen
 - [ ] **U-008**: Virtualized timeline
 - [ ] **U-009**: Filters and search

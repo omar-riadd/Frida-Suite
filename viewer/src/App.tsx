@@ -1,14 +1,15 @@
-import { useState } from 'react';
 import { Button } from './components/Button';
 import { Panel } from './components/Panel';
 import { LoadScreen } from './features/load/LoadScreen';
-import type { ParseFileResult } from './lib/use-parse-file';
+import { SessionProvider } from './state/session-store';
+import { useSessionStore } from './state/session-context';
 
-export function App() {
-  const [session, setSession] = useState<ParseFileResult | null>(null);
+function AppContent() {
+  const { state, loadSession, closeSession } = useSessionStore();
+  const session = state.session;
 
   if (!session) {
-    return <LoadScreen onSessionLoaded={setSession} />;
+    return <LoadScreen onSessionLoaded={loadSession} />;
   }
 
   return (
@@ -26,7 +27,7 @@ export function App() {
             {session.events.length} events
           </span>
         </div>
-        <Button variant="ghost" onClick={() => setSession(null)}>
+        <Button variant="ghost" onClick={closeSession}>
           Close session
         </Button>
       </header>
@@ -41,6 +42,14 @@ export function App() {
         </Panel>
       </main>
     </div>
+  );
+}
+
+export function App() {
+  return (
+    <SessionProvider>
+      <AppContent />
+    </SessionProvider>
   );
 }
 
