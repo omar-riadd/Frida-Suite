@@ -23,6 +23,9 @@ def test_antitamper_script_exists_and_injects_config():
     assert "is_debugger_connected" in code
     assert "tamper.emulator_check" in code
     assert "hook_unsupported" in code
+    assert "tamper.ssl_pinning" in code
+    assert "okhttp_certificatepinner" in code
+    assert "custom_trustmanager" in code
 
 
 def test_load_enabled_hook_scripts_tamper_toggling():
@@ -358,3 +361,185 @@ def test_antitamper_toggling_in_node():
     res = subprocess.run(["node", "-e", node_script], capture_output=True, text=True, check=True)
     out = json.loads(res.stdout)
     assert out["fileHooked"] is False
+
+
+def test_ssl_pinning_runtime_in_node():
+    """Verify in JavaScript runtime that SSL pinning hooks intercept OkHttp and custom TrustManager."""
+    node_script = """
+    var fs = require("fs");
+    var sentMessages = [];
+    var send = function(msg) { sentMessages.push(msg); };
+
+    var certPinnerCheckImpl = null;
+    var sslContextInitImpl = null;
+    var customTMCheckImpl = null;
+
+    var Java = {
+      available: true,
+      perform: function(cb) { cb(); },
+      use: function(cls) {
+        if (cls === "okhttp3.CertificatePinner") {
+          var checkOverload = {
+            apply: function(thiz, args) { return "ok"; }
+          };
+          Object.defineProperty(checkOverload, "implementation", {
+            set: function(fn) { certPinnerCheckImpl = fn; }
+          });
+          return {
+            check: { overloads: [checkOverload] }
+          };
+        }
+        if (cls === "javax.net.ssl.SSLContext") {
+          var initOverload = {
+            apply: function(thiz, args) { return "init_ok"; }
+          };
+          Object.defineProperty(initOverload, "implementation", {
+            set: function(fn) { sslContextInitImpl = fn; }
+          });
+          return {
+            init: { overloads: [initOverload] }
+          };
+        }
+        if (cls === "javax.net.ssl.TrustManagerFactory") {
+          return { getTrustManagers: null };
+        }
+        if (cls === "com.example.bank.MyCustomTrustManager") {
+          var tmCheckOverload = {
+            apply: function(thiz, args) { return "trusted"; }
+          };
+          Object.defineProperty(tmCheckOverload, "implementation", {
+            set: function(fn) { customTMCheckImpl = fn; }
+          });
+          return {
+            checkServerTrusted: { overloads: [tmCheckOverload] }
+          };
+        }
+        return { overloads: [] };
+      }
+    };
+
+    var CONFIG = {
+      hooks: {
+        antitamper: {
+          root: false,
+          debugger: false,
+          emulator: false,
+          ssl_pinning: true
+        }
+      }
+    };
+
+    var scriptCode = fs.readFileSync("hooks/antitamper.js", "utf8");
+    eval(scriptCode);
+
+    // 1. Test OkHttp CertificatePinner.check
+    if (certPinnerCheckImpl) {
+      certPinnerCheckImpl.apply({}, ["api.securebank.com", []]);
+    }
+
+    // 2. Test SSLContext.init passing custom trust manager
+    if (sslContextInitImpl) {
+      var mockCustomTM = {
+        $className: "com.example.bank.MyCustomTrustManager"
+      };
+      sslContextInitImpl.call({}, null, [mockCustomTM], null);
+    }
+
+    // 3. Now execute custom trust manager checkServerTrusted
+    if (customTMCheckImpl) {
+      customTMCheckImpl.call({}, [[], "RSA"]);
+    }
+
+    console.log(JSON.stringify({
+      events: sentMessages
+    }));
+    """
+
+    res = subprocess.run(["node", "-e", node_script], capture_output=True, text=True, check=True)
+    out = json.loads(res.stdout)
+    events = out["events"]
+    assert len(events) == 2
+
+    # Verify OkHttp event
+    okhttp_event = events[0]
+    assert okhttp_event["hook"] == "tamper.ssl_pinning"
+    assert okhttp_event["class"] == "okhttp3.CertificatePinner"
+    assert okhttp_event["method"] == "check"
+    assert okhttp_event["args"]["mechanism"] == "okhttp_certificatepinner"
+    assert okhttp_event["args"]["hostname"] == "api.securebank.com"
+    assert okhttp_event["args"]["source"] == "runtime"
+
+    # Verify Custom TrustManager event
+    tm_event = events[1]
+    assert tm_event["hook"] == "tamper.ssl_pinning"
+    assert tm_event["class"] == "com.example.bank.MyCustomTrustManager"
+    assert tm_event["method"] == "checkServerTrusted"
+    assert tm_event["args"]["mechanism"] == "custom_trustmanager"
+    assert tm_event["args"]["source"] == "runtime"
+
+
+def test_session_records_ssl_pinning_events(tmp_path: Path):
+    """Verify session logger records runtime and static SSL pinning events."""
+    log_file = tmp_path / "ssl_pinning_session.jsonl"
+    mock_dev = MagicMock()
+    mock_dev.id = "mock-dev"
+    mock_session = MagicMock()
+    mock_dev.attach.return_value = mock_session
+    mock_session.enumerate_modules.return_value = []
+
+    with patch("core.session.select_device", return_value=mock_dev):
+        session = Session(package="com.example.bank", mode="attach", output_path=log_file)
+        session.start()
+
+        # OkHttp pinning event
+        session.on_message({
+            "type": "send",
+            "payload": {
+                "schema_version": 1,
+                "timestamp": "2026-11-02T10:15:03.140+00:00",
+                "hook": "tamper.ssl_pinning",
+                "class": "okhttp3.CertificatePinner",
+                "method": "check",
+                "args": {
+                    "mechanism": "okhttp_certificatepinner",
+                    "hostname": "api.example.com",
+                    "source": "runtime",
+                },
+                "result_summary": "CertificatePinner.check called for api.example.com",
+            },
+        }, None)
+
+        # Custom TrustManager event
+        session.on_message({
+            "type": "send",
+            "payload": {
+                "schema_version": 1,
+                "timestamp": "2026-11-02T10:15:03.150+00:00",
+                "hook": "tamper.ssl_pinning",
+                "class": "com.example.bank.CustomTM",
+                "method": "checkServerTrusted",
+                "args": {
+                    "mechanism": "custom_trustmanager",
+                    "source": "runtime",
+                },
+                "result_summary": "Custom TrustManager checkServerTrusted called",
+            },
+        }, None)
+
+        session.stop()
+
+    lines = log_file.read_text(encoding="utf-8").strip().splitlines()
+    assert len(lines) == 4  # start + 2 ssl_pinning + end
+    records = [json.loads(line) for line in lines]
+
+    assert records[0]["hook"] == "session.start"
+    assert records[1]["hook"] == "tamper.ssl_pinning"
+    assert records[1]["args"]["mechanism"] == "okhttp_certificatepinner"
+    assert records[1]["args"]["hostname"] == "api.example.com"
+
+    assert records[2]["hook"] == "tamper.ssl_pinning"
+    assert records[2]["args"]["mechanism"] == "custom_trustmanager"
+
+    assert records[3]["hook"] == "session.end"
+    assert records[3]["args"]["events_written"] == 2
+

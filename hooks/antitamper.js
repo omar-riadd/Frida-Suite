@@ -17,8 +17,9 @@
     var rootEnabled = isHookEnabled("root");
     var debuggerEnabled = isHookEnabled("debugger");
     var emulatorEnabled = isHookEnabled("emulator");
+    var sslPinningEnabled = isHookEnabled("ssl_pinning");
 
-    if (!rootEnabled && !debuggerEnabled && !emulatorEnabled) {
+    if (!rootEnabled && !debuggerEnabled && !emulatorEnabled && !sslPinningEnabled) {
         return;
     }
 
@@ -240,5 +241,170 @@
                 }
             } catch (err) {}
         }
+
+        // ==========================================
+        // 4. SSL Pinning Detection Hooks (T-010)
+        // ==========================================
+        if (sslPinningEnabled) {
+            var hookedTrustManagers = {};
+
+            function hookCustomTrustManager(className) {
+                if (!className || hookedTrustManagers[className]) return;
+                hookedTrustManagers[className] = true;
+
+                // Ignore standard platform / system trust managers
+                var lowerCls = className.toLowerCase();
+                if (
+                    lowerCls.indexOf("conscrypt") !== -1 ||
+                    lowerCls.indexOf("android.security.") !== -1 ||
+                    className === "javax.net.ssl.X509TrustManager"
+                ) {
+                    return;
+                }
+
+                try {
+                    var TMClass = Java.use(className);
+                    if (TMClass && TMClass.checkServerTrusted) {
+                        var overloads = TMClass.checkServerTrusted.overloads;
+                        for (var o = 0; o < overloads.length; o++) {
+                            (function (origCheck) {
+                                origCheck.implementation = function () {
+                                    try {
+                                        send({
+                                            schema_version: 1,
+                                            timestamp: new Date().toISOString(),
+                                            hook: "tamper.ssl_pinning",
+                                            class: className,
+                                            method: "checkServerTrusted",
+                                            args: {
+                                                mechanism: "custom_trustmanager",
+                                                source: "runtime"
+                                            },
+                                            result_summary: "Custom TrustManager checkServerTrusted called on " + className
+                                        });
+                                    } catch (e) {}
+                                    return origCheck.apply(this, arguments);
+                                };
+                            })(overloads[o]);
+                        }
+                    }
+                } catch (err) {}
+            }
+
+            // 4.1 Discover custom TrustManagers via SSLContext.init
+            try {
+                var SSLContextClass = Java.use("javax.net.ssl.SSLContext");
+                var initOverloads = SSLContextClass.init.overloads;
+                for (var s = 0; s < initOverloads.length; s++) {
+                    (function (origInit) {
+                        origInit.implementation = function (keyManagers, trustManagers, secureRandom) {
+                            try {
+                                if (trustManagers) {
+                                    for (var t = 0; t < trustManagers.length; t++) {
+                                        var tm = trustManagers[t];
+                                        if (tm) {
+                                            var tmCls = tm.$className || (tm.getClass ? tm.getClass().getName() : "");
+                                            if (tmCls) {
+                                                hookCustomTrustManager(tmCls);
+                                            }
+                                        }
+                                    }
+                                }
+                            } catch (e) {}
+                            return origInit.apply(this, arguments);
+                        };
+                    })(initOverloads[s]);
+                }
+            } catch (err) {}
+
+            // 4.2 Discover custom TrustManagers via TrustManagerFactory.getTrustManagers
+            try {
+                var TMFClass = Java.use("javax.net.ssl.TrustManagerFactory");
+                if (TMFClass.getTrustManagers) {
+                    var origGetTM = TMFClass.getTrustManagers;
+                    TMFClass.getTrustManagers.implementation = function () {
+                        var ret = origGetTM.call(this);
+                        try {
+                            if (ret) {
+                                for (var i = 0; i < ret.length; i++) {
+                                    var tmObj = ret[i];
+                                    if (tmObj) {
+                                        var cls = tmObj.$className || (tmObj.getClass ? tmObj.getClass().getName() : "");
+                                        if (cls) {
+                                            hookCustomTrustManager(cls);
+                                        }
+                                    }
+                                }
+                            }
+                        } catch (e) {}
+                        return ret;
+                    };
+                }
+            } catch (err) {}
+
+            // 4.3 Hook OkHttp CertificatePinner.check
+            function hookOkHttpCertPinnerClass(pinnerClassName) {
+                try {
+                    var CertPinnerClass = Java.use(pinnerClassName);
+                    if (CertPinnerClass && CertPinnerClass.check) {
+                        var checkOverloads = CertPinnerClass.check.overloads;
+                        for (var c = 0; c < checkOverloads.length; c++) {
+                            (function (origCheck) {
+                                origCheck.implementation = function () {
+                                    var hostname = "";
+                                    if (arguments.length > 0 && arguments[0] !== null) {
+                                        hostname = String(arguments[0]);
+                                    }
+                                    try {
+                                        send({
+                                            schema_version: 1,
+                                            timestamp: new Date().toISOString(),
+                                            hook: "tamper.ssl_pinning",
+                                            class: pinnerClassName,
+                                            method: "check",
+                                            args: {
+                                                mechanism: "okhttp_certificatepinner",
+                                                hostname: hostname,
+                                                source: "runtime"
+                                            },
+                                            result_summary: "CertificatePinner.check called for " + hostname
+                                        });
+                                    } catch (e) {}
+                                    return origCheck.apply(this, arguments);
+                                };
+                            })(checkOverloads[c]);
+                        }
+                        return true;
+                    }
+                } catch (err) {}
+                return false;
+            }
+
+            var okhttp3Hooked = hookOkHttpCertPinnerClass("okhttp3.CertificatePinner");
+            var okhttp2Hooked = hookOkHttpCertPinnerClass("com.squareup.okhttp.CertificatePinner");
+
+            // If not yet loaded, listen on ClassLoader.loadClass
+            if (!okhttp3Hooked || !okhttp2Hooked) {
+                try {
+                    var ClassLoaderClass = Java.use("java.lang.ClassLoader");
+                    var origLoadClass = ClassLoaderClass.loadClass.overload("java.lang.String");
+                    origLoadClass.implementation = function (className) {
+                        var ret = origLoadClass.call(this, className);
+                        if (!okhttp3Hooked && className === "okhttp3.CertificatePinner") {
+                            if (hookOkHttpCertPinnerClass("okhttp3.CertificatePinner")) {
+                                okhttp3Hooked = true;
+                            }
+                        }
+                        if (!okhttp2Hooked && className === "com.squareup.okhttp.CertificatePinner") {
+                            if (hookOkHttpCertPinnerClass("com.squareup.okhttp.CertificatePinner")) {
+                                okhttp2Hooked = true;
+                            }
+                        }
+                        return ret;
+                    };
+                } catch (err) {}
+            }
+        }
     });
 })();
+

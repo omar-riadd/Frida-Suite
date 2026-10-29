@@ -39,3 +39,16 @@ def test_spawn_missing_device():
         result = runner.invoke(cli, ["spawn", "com.example.test"])
         assert result.exit_code != 0
         assert "Error: No device found" in result.output
+
+
+def test_attach_with_apk_argument(tmp_path):
+    apk_file = tmp_path / "dummy.apk"
+    apk_file.write_text("dummy", encoding="utf-8")
+    runner = CliRunner()
+
+    with patch("core.session.Session.run") as mock_run, \
+         patch("core.session.select_device"):
+        result = runner.invoke(cli, ["attach", "com.example.test", "--apk", str(apk_file)])
+        assert result.exit_code == 0
+        assert mock_run.called
+

@@ -110,3 +110,53 @@ Every line written to the session `.jsonl` file is a valid JSON object matching 
 | Hook | Mechanism | Arguments (`args`) |
 |---|---|---|
 | `tamper.ssl_pinning` | TrustManager / OkHttp / NetworkSecurityConfig | `mechanism` (`"custom_trustmanager"` \| `"okhttp_certificatepinner"` \| `"network_security_config"`)<br>`hostname` (string, optional)<br>`source` (`"runtime"` \| `"static"`) |
+
+**Runtime OkHttp CertificatePinner example:**
+```json
+{
+  "schema_version": 1,
+  "timestamp": "2026-11-02T10:15:03.140+00:00",
+  "session_id": "3a1f318a-43dd-44cb-892a-bbaf4515fd68",
+  "hook": "tamper.ssl_pinning",
+  "class": "okhttp3.CertificatePinner",
+  "method": "check",
+  "args": {
+    "mechanism": "okhttp_certificatepinner",
+    "hostname": "api.example.com",
+    "source": "runtime"
+  },
+  "result_summary": "CertificatePinner.check called for api.example.com"
+}
+```
+
+**Runtime Custom TrustManager example:**
+```json
+{
+  "schema_version": 1,
+  "timestamp": "2026-11-02T10:15:03.145+00:00",
+  "session_id": "3a1f318a-43dd-44cb-892a-bbaf4515fd68",
+  "hook": "tamper.ssl_pinning",
+  "class": "com.example.bank.PinnedTrustManager",
+  "method": "checkServerTrusted",
+  "args": {
+    "mechanism": "custom_trustmanager",
+    "source": "runtime"
+  },
+  "result_summary": "Custom TrustManager checkServerTrusted called on com.example.bank.PinnedTrustManager"
+}
+```
+
+**Static Network Security Config example (PCR-006: no class/method):**
+```json
+{
+  "schema_version": 1,
+  "timestamp": "2026-11-02T10:15:03.150+00:00",
+  "session_id": "3a1f318a-43dd-44cb-892a-bbaf4515fd68",
+  "hook": "tamper.ssl_pinning",
+  "args": {
+    "mechanism": "network_security_config",
+    "source": "static"
+  },
+  "result_summary": "Network security config certificate pinning detected"
+}
+```

@@ -84,6 +84,7 @@ class Session:
         config: Optional[Config] = None,
         output_path: Optional[str | Path] = None,
         device_id: Optional[str] = None,
+        apk_path: Optional[str | Path] = None,
     ):
         self.package = package
         self.mode = mode.lower()
@@ -93,6 +94,7 @@ class Session:
         self.config = config or load_config()
         self.output_path = Path(output_path) if output_path else get_default_session_path(package)
         self.device_id = device_id
+        self.apk_path = Path(apk_path) if apk_path else None
         self.logger = JSONLLogger(filepath=self.output_path, limits=self.config.limits)
         self.reporter = ConsoleReporter(summary_interval=20, enabled=True)
         self.device: Optional[Any] = None
@@ -223,6 +225,17 @@ class Session:
             enabled_hooks=self.config.get_enabled_hooks(),
         )
         self.reporter.on_event(start_rec)
+
+        # Static SSL Pinning check if APK or decompiled target is provided (T-010)
+        if self.apk_path and self.config.is_hook_enabled("antitamper", "ssl_pinning"):
+            from core.static_analysis import run_static_ssl_pinning_check
+            static_rec = run_static_ssl_pinning_check(
+                target=self.apk_path,
+                session_id=self.logger.session_id,
+                logger=self.logger,
+            )
+            if static_rec:
+                self.reporter.on_event(static_rec)
 
         # Non-Dalvik framework warning and tool notice (PCR-010)
         if detected_framework not in (FRAMEWORK_DALVIK, FRAMEWORK_UNKNOWN):
