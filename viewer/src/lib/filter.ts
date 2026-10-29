@@ -19,12 +19,16 @@ export const DEFAULT_FILTERS: EventFilters = {
  */
 export function filterEvents(
   events: ParsedEvent[],
-  filters: EventFilters,
+  filters?: Partial<EventFilters>,
 ): ParsedEvent[] {
-  const query = filters.text.trim().toLowerCase();
+  const text = filters?.text ?? '';
+  const categories = filters?.categories ?? [];
+  const hooks = filters?.hooks ?? [];
+
+  const query = text.trim().toLowerCase();
   const hasTextFilter = query.length > 0;
-  const hasCategoryFilter = filters.categories.length > 0;
-  const hasHookFilter = filters.hooks.length > 0;
+  const hasCategoryFilter = categories.length > 0;
+  const hasHookFilter = hooks.length > 0;
 
   if (!hasTextFilter && !hasCategoryFilter && !hasHookFilter) {
     return events;
@@ -34,14 +38,14 @@ export function filterEvents(
     // Category filter
     if (hasCategoryFilter) {
       const cat = category(event.hook);
-      if (!filters.categories.includes(cat)) {
+      if (!categories.includes(cat)) {
         return false;
       }
     }
 
     // Hook filter
     if (hasHookFilter) {
-      if (!filters.hooks.includes(event.hook)) {
+      if (!hooks.includes(event.hook)) {
         return false;
       }
     }

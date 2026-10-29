@@ -29,7 +29,7 @@
 - [x] **U-004**: Worker parser
 - [x] **U-005**: Load screen
 - [x] **U-006**: Store + stats
-- [ ] **U-007**: Overview screen
+- [x] **U-007**: Overview screen
 - [ ] **U-008**: Virtualized timeline
 - [ ] **U-009**: Filters and search
 - [ ] **U-010**: Event detail pane

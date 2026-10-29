@@ -1,3 +1,4 @@
+export { DEFAULT_FILTERS, type EventFilters } from '../lib/filter';
 import { DEFAULT_FILTERS, type EventFilters } from '../lib/filter';
 import type { ParsedEvent, ParseError } from '../lib/parse';
 import {

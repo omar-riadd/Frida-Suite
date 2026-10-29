@@ -1,45 +1,82 @@
 import { Button } from './components/Button';
-import { Panel } from './components/Panel';
+import { Tabs } from './components/Tabs';
 import { LoadScreen } from './features/load/LoadScreen';
+import { Overview } from './features/overview/Overview';
 import { SessionProvider } from './state/session-store';
 import { useSessionStore } from './state/session-context';
 
 function AppContent() {
-  const { state, loadSession, closeSession } = useSessionStore();
+  const { state, filteredEvents, setTab, loadSession, closeSession } = useSessionStore();
   const session = state.session;
 
   if (!session) {
     return <LoadScreen onSessionLoaded={loadSession} />;
   }
 
+  const { meta } = session;
+  const navTabs = [
+    { id: 'overview', label: 'Overview' },
+    { id: 'timeline', label: 'Timeline', count: filteredEvents.length },
+  ];
+
   return (
     <div className="min-h-screen bg-[var(--color-bg)] text-[var(--color-text)] flex flex-col">
-      <header className="border-b border-[var(--color-border)] bg-[var(--color-surface)] px-6 py-3 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <span className="font-bold text-sm tracking-tight text-[var(--color-text)]">
-            frida-suite viewer
-          </span>
-          <span className="text-[var(--color-border)]">|</span>
-          <span className="font-mono text-xs text-[var(--color-text-muted)]">
+      {/* Top Bar matching S2/S3 wireframe */}
+      <header className="border-b border-[var(--color-border)] bg-[var(--color-surface)] px-6 py-2.5 flex items-center justify-between sticky top-0 z-20">
+        <div className="flex items-center gap-4 min-w-0">
+          <div className="flex flex-col">
+            <span className="font-bold text-xs tracking-tight text-[var(--color-text)] uppercase font-mono">
+              frida-suite viewer
+            </span>
+            <span className="font-mono text-xs text-[var(--color-text-muted)] truncate max-w-md">
+              <strong className="text-[var(--color-text)] font-semibold">{meta.package}</strong>{' '}
+              &middot; {meta.mode} &middot; {meta.device_id}
+            </span>
+          </div>
+
+          <span className="text-[var(--color-border)] hidden sm:inline">&middot;</span>
+
+          <span
+            className="text-xs font-mono text-[var(--color-text-muted)] truncate max-w-xs hidden md:inline"
+            title={session.fileName}
+          >
             {session.fileName}
           </span>
-          <span className="text-xs px-2 py-0.5 rounded bg-[var(--color-surface-2)] text-[var(--color-text-muted)] font-mono">
-            {session.events.length} events
-          </span>
         </div>
-        <Button variant="ghost" onClick={closeSession}>
-          Close session
-        </Button>
+
+        <div className="flex items-center gap-4">
+          <Tabs
+            tabs={navTabs}
+            activeTab={state.tab}
+            onChange={(tabId) => setTab(tabId as 'overview' | 'timeline')}
+            className="border-b-0"
+          />
+
+          <Button variant="ghost" onClick={closeSession}>
+            Close session
+          </Button>
+        </div>
       </header>
 
-      <main className="flex-1 p-6 max-w-5xl mx-auto w-full">
-        <Panel variant="default" className="flex flex-col gap-2">
-          <h2 className="font-semibold text-base">Session Loaded Successfully</h2>
-          <p className="text-sm text-[var(--color-text-muted)]">
-            {session.events.length} events loaded from <code className="font-mono">{session.fileName}</code>.
-            {session.errors.length > 0 && ` (${session.errors.length} malformed lines skipped).`}
-          </p>
-        </Panel>
+      {/* Main Content Pane */}
+      <main className="flex-1 p-6 max-w-6xl mx-auto w-full">
+        {state.tab === 'overview' ? (
+          <Overview />
+        ) : (
+          <div
+            id="tabpanel-timeline"
+            role="tabpanel"
+            aria-labelledby="tab-timeline"
+            className="p-8 text-center text-[var(--color-text-muted)] border border-[var(--color-border)] rounded-[6px] bg-[var(--color-surface)]"
+          >
+            <p className="font-mono text-sm">
+              Timeline view with virtualized events list (U-008)
+            </p>
+            <p className="text-xs mt-2">
+              Showing {filteredEvents.length} of {session.events.length} events
+            </p>
+          </div>
+        )}
       </main>
     </div>
   );
