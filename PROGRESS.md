@@ -26,7 +26,7 @@
 - [x] **U-001**: Scaffold viewer
 - [x] **U-002**: Tokens + base components
 - [x] **U-003**: Schema + fixtures
-- [ ] **U-004**: Worker parser
+- [x] **U-004**: Worker parser
 - [ ] **U-005**: Load screen
 - [ ] **U-006**: Store + stats
 - [ ] **U-007**: Overview screen
