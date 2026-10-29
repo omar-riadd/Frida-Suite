@@ -2,7 +2,7 @@
 
 ## Phase 1: Foundation
 - [x] **T-001**: Repo and project skeleton
-- [ ] **T-002**: CLI skeleton with click
+- [x] **T-002**: CLI skeleton with click
 - [ ] **T-003**: Config loader
 - [ ] **T-004**: Session manager and JSONL logger
 - [ ] **T-004a**: Pre-flight framework detection
