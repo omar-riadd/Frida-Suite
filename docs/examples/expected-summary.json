@@ -1,0 +1,81 @@
+{
+  "total_events": 19,
+  "counts_by_category": {
+    "crypto": 12,
+    "tamper": 7
+  },
+  "counts_by_hook": {
+    "crypto.cipher_getinstance": 1,
+    "crypto.cipher_init": 1,
+    "crypto.cipher_update": 1,
+    "crypto.cipher_dofinal": 1,
+    "crypto.mac_getinstance": 1,
+    "crypto.mac_init": 1,
+    "crypto.mac_dofinal": 1,
+    "crypto.digest_getinstance": 1,
+    "crypto.digest_digest": 1,
+    "crypto.keygen_getinstance": 1,
+    "crypto.keygen_generatekey": 1,
+    "crypto.native_evp_update": 1,
+    "tamper.root_check": 2,
+    "tamper.debugger_check": 1,
+    "tamper.emulator_check": 1,
+    "tamper.ssl_pinning": 3
+  },
+  "distinct_algorithms": [
+    "AES",
+    "AES/CBC/PKCS5Padding",
+    "HmacSHA256",
+    "SHA-256"
+  ],
+  "tamper_checks": [
+    {
+      "hook": "tamper.root_check",
+      "technique": "file_exists",
+      "count": 1
+    },
+    {
+      "hook": "tamper.root_check",
+      "technique": "exec",
+      "count": 1
+    },
+    {
+      "hook": "tamper.debugger_check",
+      "technique": "is_debugger_connected",
+      "count": 1
+    },
+    {
+      "hook": "tamper.emulator_check",
+      "field": "ro.kernel.qemu",
+      "count": 1
+    },
+    {
+      "hook": "tamper.ssl_pinning",
+      "mechanism": "okhttp_certificatepinner",
+      "count": 1
+    },
+    {
+      "hook": "tamper.ssl_pinning",
+      "mechanism": "custom_trustmanager",
+      "count": 1
+    },
+    {
+      "hook": "tamper.ssl_pinning",
+      "mechanism": "network_security_config",
+      "count": 1
+    }
+  ],
+  "capped_hooks": [
+    {
+      "hook": "crypto.cipher_dofinal",
+      "limit": 500
+    }
+  ],
+  "tool_notes": [
+    {
+      "level": "warning",
+      "code": "hook_unsupported",
+      "message": "Build field hooking unsupported on this runtime; falling back to property inspection."
+    }
+  ]
+}

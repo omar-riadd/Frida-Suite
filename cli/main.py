@@ -68,7 +68,18 @@ def spawn_cmd(package: str, config: Optional[str], out: Optional[str], device_id
 @click.option("--out", "-o", type=click.Path(dir_okay=False), help="Output path for report markdown file.")
 def report_cmd(session_log: str, out: Optional[str]):
     """Generate Markdown summary from a session JSONL log."""
-    click.echo(f"report {session_log}: not implemented")
+    from report.generator import generate_report, ReportError
+
+    try:
+        report_md = generate_report(session_log, out)
+        if out:
+            click.echo(f"Report written to: {out}")
+        else:
+            click.echo(report_md)
+    except ReportError as err:
+        raise click.ClickException(str(err))
+    except Exception as err:
+        raise click.ClickException(f"Failed to generate report: {err}")
 
 
 @cli.command("list-hooks")
