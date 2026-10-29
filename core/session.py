@@ -12,6 +12,7 @@ import frida
 from core.config import Config, load_config
 from core.console_reporter import ConsoleReporter
 from core.framework_detect import detect_framework, FRAMEWORK_DALVIK, FRAMEWORK_UNKNOWN
+from core.hook_loader import load_enabled_hook_scripts
 from core.logger import JSONLLogger
 
 
@@ -233,6 +234,23 @@ class Session:
             })
             if note_rec:
                 self.reporter.on_event(note_rec)
+
+        # Inject enabled hook scripts into target process (T-005)
+        for script_name, source in load_enabled_hook_scripts(self.config):
+            try:
+                script = self.frida_session.create_script(source)
+                script.on("message", self.on_message)
+                script.load()
+                self.scripts.append(script)
+            except Exception as exc:
+                self.logger.log_event({
+                    "hook": "session.note",
+                    "args": {
+                        "level": "warning",
+                        "code": "hook_load_error",
+                        "message": f"Failed to inject {script_name}: {exc}",
+                    },
+                })
 
         self._setup_signal_handler()
 

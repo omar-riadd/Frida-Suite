@@ -9,7 +9,7 @@
 - [x] **T-004b**: Live console summary
 
 ## Phase 2: Crypto Hooks
-- [ ] **T-005**: Crypto hook — Cipher & docs/EVENT_SCHEMA.md
+- [x] **T-005**: Crypto hook — Cipher & docs/EVENT_SCHEMA.md
 - [ ] **T-006**: Crypto hooks — Mac, MessageDigest, KeyGenerator
 - [ ] **T-007**: Config-driven hook toggling end-to-end
 - [ ] **T-008**: (Stretch) Native crypto hooks via JNI

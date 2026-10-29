@@ -15,37 +15,39 @@ Build an authorized Android pentesting toolkit (`frida-suite`) to automate runti
 - T-004: Session manager and JSONL logger
 - T-004a: Pre-flight framework detection
 - T-004b: Live console summary
+- T-005: Crypto hook — Cipher & docs/EVENT_SCHEMA.md
 
 ## In Progress
-- Completed Phase 1 (Foundation); ready for Phase 2: T-005
+- Completed T-005, ready for T-006
 
 ## Next (in order)
-1. T-005: Crypto hook — Cipher & docs/EVENT_SCHEMA.md
-2. T-006: Crypto hooks — Mac, MessageDigest, KeyGenerator
-3. T-007: Config-driven hook toggling end-to-end
+1. T-006: Crypto hooks — Mac, MessageDigest, KeyGenerator
+2. T-007: Config-driven hook toggling end-to-end
+3. T-008: (Stretch) Native crypto hooks via JNI
 
 ## Decisions Made and Why
-- Implemented `ConsoleReporter` in `core/console_reporter.py` providing human-readable live lines (`[crypto]`, `[tamper]`, `[session]`).
-- Added configurable periodic progress tally (default every 20 events) and a structured final summary table printed on session stop or SIGINT.
-- Connected `ConsoleReporter` to `Session.on_message` and lifecycle start/stop events.
+- Created `docs/EVENT_SCHEMA.md` documenting JSONL event envelope, field formats, and baseline argument schemas (PCR-002).
+- Implemented `hooks/crypto.js` intercepting `javax.crypto.Cipher` (`getInstance`, `init`, `update`, `doFinal`) extracting transformation, opmode, SecretKeySpec keys, IV parameter specs, and input/output hex previews.
+- Authored `core/hook_loader.py` with dynamic `var CONFIG` injection into Frida JavaScript scripts.
+- Wired script injection into `Session.start()` with safe error capture.
 
 ## Known Issues and UNVERIFIED
-- None.
+- Testing against running Android apps requires connected device with active `frida-server`.
 
 ## How to Run and Test
 - Run tests: `.venv/bin/pytest`
-- Run CLI: `.venv/bin/frida-suite list-hooks` or `.venv/bin/frida-suite attach <pkg>`
+- Run CLI: `.venv/bin/frida-suite attach <pkg>`
 
 ## Key Files
-- `core/console_reporter.py`
+- `hooks/crypto.js`
+- `core/hook_loader.py`
+- `docs/EVENT_SCHEMA.md`
 - `core/session.py`
-- `core/logger.py`
-- `core/config.py`
-- `tests/test_console_reporter.py`
+- `tests/test_hook_loader.py`
 - `PROGRESS.md`
 - `.agent/STATE.md`
 
 ## Git
 - Branch: main
-- Last commit: 4fb2f76 feat(T-004b): implement live console summary and reporter
-- Working tree: clean
+- Last commit: feat(T-004b): implement live console summary and reporter
+- Working tree: T-005 changes staged/ready
