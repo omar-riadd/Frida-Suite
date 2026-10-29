@@ -30,7 +30,7 @@
 - [x] **U-005**: Load screen
 - [x] **U-006**: Store + stats
 - [x] **U-007**: Overview screen
-- [ ] **U-008**: Virtualized timeline
+- [x] **U-008**: Virtualized timeline
 - [ ] **U-009**: Filters and search
 - [ ] **U-010**: Event detail pane
 - [ ] **U-011**: Keyboard and accessibility pass, plus E2E

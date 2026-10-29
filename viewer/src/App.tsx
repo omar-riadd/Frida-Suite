@@ -2,6 +2,7 @@ import { Button } from './components/Button';
 import { Tabs } from './components/Tabs';
 import { LoadScreen } from './features/load/LoadScreen';
 import { Overview } from './features/overview/Overview';
+import { Timeline } from './features/timeline/Timeline';
 import { SessionProvider } from './state/session-store';
 import { useSessionStore } from './state/session-context';
 
@@ -59,7 +60,7 @@ function AppContent() {
       </header>
 
       {/* Main Content Pane */}
-      <main className="flex-1 p-6 max-w-6xl mx-auto w-full">
+      <main className="flex-1 p-6 max-w-7xl mx-auto w-full flex flex-col min-h-0">
         {state.tab === 'overview' ? (
           <Overview />
         ) : (
@@ -67,14 +68,9 @@ function AppContent() {
             id="tabpanel-timeline"
             role="tabpanel"
             aria-labelledby="tab-timeline"
-            className="p-8 text-center text-[var(--color-text-muted)] border border-[var(--color-border)] rounded-[6px] bg-[var(--color-surface)]"
+            className="flex-1 flex flex-col min-h-0"
           >
-            <p className="font-mono text-sm">
-              Timeline view with virtualized events list (U-008)
-            </p>
-            <p className="text-xs mt-2">
-              Showing {filteredEvents.length} of {session.events.length} events
-            </p>
+            <Timeline />
           </div>
         )}
       </main>
