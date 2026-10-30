@@ -243,8 +243,17 @@ export const Overview: React.FC = () => {
                         return (
                           <tr
                             key={algo}
+                            role="button"
+                            tabIndex={0}
+                            aria-label={`Filter timeline by algorithm ${algo}`}
                             onClick={() => handleSelectAlgo(algo)}
-                            className="cursor-pointer hover:bg-[var(--color-surface-2)] transition-colors duration-120 group"
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                handleSelectAlgo(algo);
+                              }
+                            }}
+                            className="cursor-pointer hover:bg-[var(--color-surface-2)] focus:outline-none focus:bg-[var(--color-surface-2)] focus:ring-1 focus:ring-[var(--color-focus)] transition-colors duration-120 group"
                             title={`Filter timeline for ${algo}`}
                           >
                             <td className="py-2 px-2 text-[var(--color-text)] truncate max-w-[260px] group-hover:text-[var(--color-crypto)]">
@@ -293,8 +302,17 @@ export const Overview: React.FC = () => {
                         return (
                           <tr
                             key={`${item.hook}-${idx}`}
+                            role="button"
+                            tabIndex={0}
+                            aria-label={`Filter timeline by check ${item.hook}`}
                             onClick={() => handleSelectTamperCheck(item.hook)}
-                            className="cursor-pointer hover:bg-[var(--color-surface-2)] transition-colors duration-120 group"
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                handleSelectTamperCheck(item.hook);
+                              }
+                            }}
+                            className="cursor-pointer hover:bg-[var(--color-surface-2)] focus:outline-none focus:bg-[var(--color-surface-2)] focus:ring-1 focus:ring-[var(--color-focus)] transition-colors duration-120 group"
                             title={`Filter timeline for ${item.hook}`}
                           >
                             <td className="py-2 px-2 text-[var(--color-text)] truncate max-w-[140px] group-hover:text-[var(--color-tamper)]">
