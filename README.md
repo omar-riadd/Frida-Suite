@@ -138,6 +138,16 @@ frida-suite report sessions/com.android.insecurebankv2_20261102-101500.jsonl
 frida-suite report sessions/com.android.insecurebankv2_20261102-101500.jsonl --out report.md
 ```
 
+### 6. Inspect Sessions in the Offline Web Log Viewer
+Launch the local web viewer to visually triage session logs, inspect hex data, and navigate stack traces:
+```bash
+cd viewer
+npm ci
+npm run build
+npm run preview -- --host 127.0.0.1
+```
+Open `http://127.0.0.1:4173` in your browser. The viewer runs completely client-side under strict offline CSP (`connect-src 'none'`), keeping sensitive session and key data strictly in local memory. See [viewer/README.md](viewer/README.md) for full details.
+
 ---
 
 ## Configuration (`config/default.yaml`)
@@ -194,7 +204,11 @@ security:
 │   ├── EVENT_SCHEMA.md    # Canonical JSONL schema and argument specifications
 │   ├── LAB_SETUP.md       # Rooted emulator & frida-server setup guide
 │   └── examples/          # Shared golden contract fixture & expected stats
-├── tests/                 # Automated pytest suite (76 tests)
+├── viewer/                # Offline static web log viewer (React, TypeScript, Tailwind v4)
+│   ├── src/               # UI components, Web Worker parser, and session store
+│   ├── tests/             # Unit and Playwright WCAG 2.2 AA accessibility test suites
+│   └── README.md          # Viewer documentation & security model
+├── tests/                 # Automated pytest suite (78 tests)
 ├── SCOPE.md               # Authorized testing boundaries and rules
 ├── pyproject.toml         # Package definition and pinned dependencies
 └── README.md
@@ -204,9 +218,19 @@ security:
 
 ## Verification & Testing
 
-Run the full automated test suite:
+### 1. Backend Test Suite
+Run the full automated pytest suite:
 ```bash
 .venv/bin/pytest -v
 ```
+All 78 unit and integration tests validate CLI syntax, config loading, logger serialization, Node.js hook execution, static XML inspection, and the shared contract golden summary.
 
-All 76 unit and integration tests validate CLI syntax, config loading, logger serialization, Node.js hook execution, static XML inspection, and the shared contract golden summary.
+### 2. Viewer Test & Build Suite
+Verify the web viewer lint, typecheck, unit tests, and static production build:
+```bash
+cd viewer
+npm run lint && npm run typecheck
+npm run test -- --run
+npm run build
+npm run test:e2e
+```
