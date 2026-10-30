@@ -18,6 +18,7 @@ function offlineCspPlugin(): Plugin {
 
 // https://vite.dev/config/
 export default defineConfig({
+  base: process.env.VIEWER_BASE ?? '/',
   plugins: [react(), tailwindcss(), offlineCspPlugin()],
   build: {
     modulePreload: {

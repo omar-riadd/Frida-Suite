@@ -36,4 +36,4 @@
 - [x] **U-011**: Keyboard and accessibility pass, plus E2E
 - [x] **U-012**: Security hardening and performance budget
 - [x] **U-013**: Real-session swap, CI job and docs
-- [ ] **U-014**: (Stretch) Public demo on GitHub Pages
+- [x] **U-014**: (Stretch) Public demo on GitHub Pages

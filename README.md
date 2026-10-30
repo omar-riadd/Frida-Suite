@@ -148,6 +148,10 @@ npm run preview -- --host 127.0.0.1
 ```
 Open `http://127.0.0.1:4173` in your browser. The viewer runs completely client-side under strict offline CSP (`connect-src 'none'`), keeping sensitive session and key data strictly in local memory. See [viewer/README.md](viewer/README.md) for full details.
 
+#### Public Live Demo
+An interactive static demo of the viewer with a bundled sanitized lab session is deployed on GitHub Pages:
+[**Launch Live Demo**](https://omar-riadd.github.io/Universal-Frida-Crypto/) *(Runs entirely client-side with `connect-src 'none'`. No log data is ever uploaded or transmitted).*
+
 ---
 
 ## Configuration (`config/default.yaml`)
