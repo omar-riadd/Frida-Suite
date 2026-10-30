@@ -1,5 +1,6 @@
 import type { FC, ReactNode } from 'react';
 import { Badge, type BadgeVariant } from './Badge';
+import { formatCount } from '../lib/format';
 
 export interface StatCardProps {
   title: string;
@@ -21,6 +22,7 @@ export const StatCard: FC<StatCardProps> = ({
   className = '',
 }) => {
   const isClickable = typeof onClick === 'function';
+  const displayValue = typeof value === 'number' ? formatCount(value) : value;
 
   const content = (
     <div className="flex flex-col gap-2">
@@ -37,7 +39,7 @@ export const StatCard: FC<StatCardProps> = ({
       </div>
 
       <div className="text-2xl font-bold font-mono tracking-tight text-[var(--color-text)]">
-        {value}
+        {displayValue}
       </div>
 
       {subtitle && (
@@ -58,7 +60,7 @@ export const StatCard: FC<StatCardProps> = ({
         type="button"
         onClick={onClick}
         className={containerClasses}
-        aria-label={`${title}: ${value}. Click to view in timeline.`}
+        aria-label={`${title}: ${displayValue}. Click to view in timeline.`}
       >
         {content}
       </button>

@@ -18,16 +18,15 @@ ui-plan.md | Current phase: Phase 5 (U-007: Overview screen)
 - U-007: Overview screen (metadata, stat cards, algorithms, tamper checks, warnings, notes) | 920d434
 - U-008: Virtualized timeline (useVirtualizer, role=listbox, local timestamp format, DOM row cap budget) | 059a0f2
 - U-009: Filters and search (debounced search, category toggles, hook multi-select, clear filters) | cfe4f96
-- U-010: Event detail pane (args, HexView, StackTrace call-site, truncation, copy buttons, split & overlay) | d759fc1
-- U-011: Keyboard navigation pass & automated WCAG 2.2 AA accessibility audits with Playwright and Axe-core
+- U-011: Keyboard navigation pass & automated WCAG 2.2 AA accessibility audits with Playwright and Axe-core | 28c002f
+- U-012: Security hardening (offline CSP `connect-src 'none'`, zero external requests, memory isolation) and performance budgets (bundle <= 150 KB gzip, 50k events parsed in < 1s)
 
 ## In progress
-- None (U-011 fully verified; ready to start U-012).
+- None (U-012 fully verified; ready to start U-013).
 
 ## Next (in order)
-1. U-012: Security hardening and performance budget
-2. U-013: Real-session swap, CI job and docs
-3. U-014: (Stretch) Public demo on GitHub Pages
+1. U-013: Real-session swap, CI job and docs
+2. U-014: (Stretch) Public demo on GitHub Pages
 
 ## Decisions made (and why)
 - Separated pure state types/reducer (`session-reducer.ts`), context/hooks (`session-context.ts`), and provider component (`session-store.tsx`) to comply strictly with React Refresh rules.
