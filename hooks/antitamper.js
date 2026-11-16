@@ -4,7 +4,7 @@
  */
 
 (function () {
-    if (typeof Java === "undefined" || !Java.available) {
+    if (typeof Java === "undefined") {
         return;
     }
 
@@ -23,7 +23,32 @@
         return;
     }
 
-    Java.perform(function () {
+    function whenJavaReady(fn) {
+        try {
+            if (Java.available) {
+                Java.perform(fn);
+                return;
+            }
+        } catch (e) {
+            return;
+        }
+        var attempts = 0;
+        var timer = setInterval(function () {
+            attempts++;
+            try {
+                if (Java.available) {
+                    clearInterval(timer);
+                    Java.perform(fn);
+                } else if (attempts >= 200) {
+                    clearInterval(timer);
+                }
+            } catch (e) {
+                clearInterval(timer);
+            }
+        }, 25);
+    }
+
+    whenJavaReady(function () {
         // ==========================================
         // 1. Root Detection Hooks (T-009)
         // ==========================================

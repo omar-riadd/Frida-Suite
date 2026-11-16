@@ -24,6 +24,30 @@ def get_hook_script_path(filename: str) -> Path:
     return path
 
 
+def _get_java_bridge_code() -> str:
+    """Load Frida 17+ Java bridge from frida_tools if available."""
+    try:
+        import frida_tools
+        bridge_path = Path(frida_tools.__file__).resolve().parent / "bridges" / "java.js"
+        if bridge_path.is_file():
+            raw = bridge_path.read_text(encoding="utf-8")
+            return (
+                "if (typeof Java === 'undefined' && typeof Script !== 'undefined') {\n"
+                "  (function () {\n"
+                f"    {raw}\n"
+                "    Object.defineProperty(globalThis, 'Java', {\n"
+                "      enumerable: true,\n"
+                "      configurable: true,\n"
+                "      value: bridge\n"
+                "    });\n"
+                "  })();\n"
+                "}\n\n"
+            )
+    except Exception:
+        pass
+    return ""
+
+
 def load_hook_script(filename: str, config: Optional[Config] = None) -> str:
     """Read a JS hook script and inject active runtime CONFIG as a header."""
     script_path = get_hook_script_path(filename)
@@ -36,8 +60,9 @@ def load_hook_script(filename: str, config: Optional[Config] = None) -> str:
 
     config_json = json.dumps(cfg.to_dict(), indent=2)
     config_header = f"var CONFIG = {config_json};\n\n"
+    bridge_header = _get_java_bridge_code() if "Java." in js_code else ""
 
-    return config_header + js_code
+    return config_header + bridge_header + js_code
 
 
 def load_enabled_hook_scripts(config: Optional[Config] = None) -> List[tuple[str, str]]:

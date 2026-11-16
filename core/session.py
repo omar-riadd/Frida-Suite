@@ -11,7 +11,12 @@ from typing import Any, Dict, List, Optional
 import frida
 from core.config import Config, load_config
 from core.console_reporter import ConsoleReporter
-from core.framework_detect import detect_framework, FRAMEWORK_DALVIK, FRAMEWORK_UNKNOWN
+from core.framework_detect import (
+    detect_framework,
+    detect_framework_from_modules,
+    FRAMEWORK_DALVIK,
+    FRAMEWORK_UNKNOWN,
+)
 from core.hook_loader import load_enabled_hook_scripts
 from core.logger import JSONLLogger
 
@@ -158,14 +163,28 @@ class Session:
     def start(self, framework: Optional[str] = None) -> None:
         """Connect to device, attach or spawn package, detect framework, and begin logging."""
         self.device = select_device(self.device_id)
+        spawned_pid: Optional[int] = None
 
         try:
             if self.mode == "attach":
-                self.frida_session = self.device.attach(self.package)
+                try:
+                    self.frida_session = self.device.attach(self.package)
+                except frida.ProcessNotFoundError:
+                    target_pid = None
+                    try:
+                        for app in self.device.enumerate_applications():
+                            if getattr(app, "identifier", None) == self.package and getattr(app, "pid", 0) > 0:
+                                target_pid = app.pid
+                                break
+                    except Exception:
+                        pass
+                    if target_pid is not None:
+                        self.frida_session = self.device.attach(target_pid)
+                    else:
+                        raise
             elif self.mode == "spawn":
-                pid = self.device.spawn([self.package])
-                self.frida_session = self.device.attach(pid)
-                self.device.resume(pid)
+                spawned_pid = self.device.spawn([self.package])
+                self.frida_session = self.device.attach(spawned_pid)
         except frida.ProcessNotFoundError as exc:
             self.logger.log_session_start(
                 package=self.package,
@@ -212,6 +231,17 @@ class Session:
 
         # Pre-flight framework detection (T-004a)
         detected_framework = framework or detect_framework(self.frida_session)
+        if detected_framework == FRAMEWORK_UNKNOWN and not hasattr(self.frida_session, "enumerate_modules"):
+            try:
+                probe = self.frida_session.create_script(
+                    "rpc.exports = { listModules: function () { return Process.enumerateModules().map(function (m) { return m.name; }); } };"
+                )
+                probe.load()
+                mod_names = probe.exports_sync.list_modules()
+                probe.unload()
+                detected_framework = detect_framework_from_modules(mod_names)
+            except Exception:
+                pass
 
         # Log session.start event with detected framework as first record
         start_rec = self.logger.log_session_start(
@@ -270,6 +300,13 @@ class Session:
                         "message": f"Failed to inject {script_name}: {exc}",
                     },
                 })
+
+        # Resume spawned process after all scripts are loaded so startup hooks fire
+        if spawned_pid is not None:
+            try:
+                self.device.resume(spawned_pid)
+            except Exception as exc:
+                raise SessionError(f"Failed to resume spawned target '{self.package}': {exc}") from exc
 
         self._setup_signal_handler()
 
