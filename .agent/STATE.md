@@ -1,47 +1,48 @@
-# Project State (updated: 2026-10-30 02:58:00 +02:00)
+# Project State (updated: 2026-11-16 04:15:00 +02:00)
 
 ## Goal
 Authorized Android penetration testing toolkit (`frida-suite`) to automate runtime crypto API inspection and anti-tamper detection, paired with a local static web log viewer. Python 3.14/3.11+, Frida 17.21.0, Kali Linux.
 
 ## Plan file
-ui-plan.md & plan.md | All planned tasks complete (T-001..T-012, U-001..U-014)
+ui-plan.md & plan.md | MVP tasks T-001..T-012 & U-001..U-014 complete; currently debugging live Android emulator (AVD) runtime behavior with Frida 17.21.0.
 
 ## Done
 - T-001 through T-012: Full backend MVP suite | e7bd304..3054ed5
-- Authorization gate & PCR-006 timestamp normalization | 03d49eb
-- U-001 through U-012: Full UI viewer MVP (scaffold, design tokens, Zod schema, worker parser, S1-S4 screens, virtualized timeline, filters, a11y WCAG 2.2 AA, offline CSP `connect-src 'none'`, and perf budgets) | 10e1ef4..93079f6
-- U-013: Real-session swap, sanitization guard test, GitHub Actions CI workflow, and viewer documentation | 61446d5
-- U-014: (Stretch) Public demo on GitHub Pages workflow (`pages.yml`), configurable `VIEWER_BASE` in `vite.config.ts`, and README demo link
+- U-001 through U-014: Full UI viewer, CI (`ci.yml`), and GitHub Pages (`pages.yml`) | 10e1ef4..848e1fd
+- Frida 17 live attach capture verified on AVD (`emulator-5554`) against `com.android.insecurebankv2`: captured `crypto.cipher_getinstance`, `crypto.cipher_init` (key + zero IV), `crypto.cipher_dofinal`, and `tamper.root_check` in `sessions/com.android.insecurebankv2_20261116-040806.jsonl`.
+- Frida 17 runtime fixes: Java bridge injection, attach PID fallback, RPC module enumeration fallback, and Java ready polling | 9e8a822
 
 ## In progress
-- None (All planned tasks completed and fully verified).
+- None (clean handoff state)
 
 ## Next (in order)
-- Project complete. Suggest running `project-improver` in a new session for future enhancements.
+1. Debug why `com.android.insecurebankv2` closes immediately after login while `attach` is active (inspect `adb logcat -d | grep -E "insecurebank|AndroidRuntime|FATAL"` to determine if it crashed on root detection or an unhandled activity transition).
+2. Debug why `frida-suite spawn com.android.insecurebankv2` did not launch the UI when `device.resume(spawned_pid)` was moved after `script.load()`.
 
 ## Decisions made (and why)
-- `VIEWER_BASE` environment variable enables flexible subpath deployment for GitHub Pages while maintaining root `/` base for local preview and automated Playwright E2E testing.
-- Synthetic pattern validation in `real-sessions.test.ts` acts as an automated security sanitization guard against leaking unsanitized session keys.
-- Multi-job CI workflow (`.github/workflows/ci.yml`) runs both Python backend (pytest) and Vite/React viewer (lint, typecheck, vitest, build) on push and pull requests to `main`.
-- Custom Node static server (`viewer/scripts/serve-dist.mjs`) bound to 127.0.0.1:4173 replaces `vite preview` in Playwright `webServer` to avoid Vite wildcard socket binding loops in restricted sandbox environments.
+- Bundle `frida_tools/bridges/java.js` directly in `load_hook_script()`: Frida 17 removed the built-in `Java` global from `frida-server`, so scripts without the bridge returned early.
+- Companion `AndroLabServer` Python 3 replacement (`~/Downloads/Android-InsecureBankv2/AndroLabServer/server.py`) used on port `8888` with AVD Preferences set to `10.0.2.2:8888`.
 
 ## Known issues / blockers / UNVERIFIED
-- Orca screen reader smoke test recorded as not done interactively due to headless CLI container lacking active desktop audio/speech dispatcher (covered by automated axe-core WCAG 2.2 AA tests).
+- `frida-suite spawn com.android.insecurebankv2` did not launch the app window after moving `device.resume()` after `script.load()` (needs investigation).
+- `com.android.insecurebankv2` closes immediately after `DoLogin` succeeds under `attach` (needs `adb logcat` check).
+- Plain Kali terminal lacked `.venv/bin` in `PATH` (`frida-suite: command not found`); must run `source .venv/bin/activate` or `.venv/bin/frida-suite`.
+- Orca screen reader smoke test UNVERIFIED (headless CLI environment).
 
 ## How to run / test
-- Backend tests: `.venv/bin/pytest` (78 tests pass in ~0.4s)
-- Viewer lint, typecheck, unit tests, and build: `cd viewer && npm run lint && npm run typecheck && npm run test -- --run && npm run build` (136 unit tests pass, 2 skipped)
-- Viewer E2E & a11y & security/perf tests: `cd viewer && npm run test:e2e` (9 tests pass in ~7.1s)
+- Backend tests: `.venv/bin/pytest -q` (78 passed in 0.40s)
+- Viewer tests/build: `cd viewer && npm run lint && npm run typecheck && npm run test -- --run && npm run build` (last verified at U-014)
+- Live AVD attach: `source .venv/bin/activate && frida-suite attach com.android.insecurebankv2`
 
 ## Key files
-- `.github/workflows/pages.yml`: GitHub Actions Pages automated build and deploy workflow
-- `.github/workflows/ci.yml`: GitHub Actions continuous integration workflow
-- `viewer/vite.config.ts`: Vite build config with offline CSP plugin and configurable base path
-- `viewer/src/assets/sample-session.jsonl`: Bundled sanitized lab session log (<= 300 events)
-- `viewer/README.md`: Comprehensive viewer documentation, local preview guide, and offline security model
-- `README.md`: Project documentation with Web Log Viewer quickstart and verification instructions
+- `core/hook_loader.py`: Config injection + Frida 17 Java bridge injection
+- `core/session.py`: Frida device attach/spawn lifecycle and RPC framework probe
+- `hooks/crypto.js`: JCA `Cipher`, `Mac`, `MessageDigest`, `KeyGenerator` hooks
+- `hooks/antitamper.js`: Root, debugger, emulator, and SSL pinning hooks
+- `sessions/com.android.insecurebankv2_20261116-040806.jsonl`: First live AVD capture with crypto + root events
 
 ## Git
 - Branch: main
-- Last commit: eaa9b52 feat(U-014): add GitHub Pages workflow and configurable base path
-- Working tree: clean
+- Last commit: 9e8a822 fix(hooks,session): add Frida 17 Java bridge, attach PID fallback, and Java ready polling
+- Working tree: clean (after committing .agent/STATE.md)
+
