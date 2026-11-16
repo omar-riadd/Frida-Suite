@@ -21,6 +21,7 @@ HOOK_METADATA: Dict[str, Dict[str, str]] = {
     },
     "antitamper": {
         "root": "Detect root checks (su binary, file paths, build tags, exec commands)",
+        "root_exec": "Detect root-related command execution via Runtime.exec (isolated toggle)",
         "debugger": "Detect debugger checks (Debug.isDebuggerConnected, ptrace)",
         "emulator": "Detect emulator checks (build properties, system fingerprints)",
         "ssl_pinning": "Detect SSL pinning (TrustManager overrides, OkHttp CertificatePinner)",

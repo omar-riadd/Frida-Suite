@@ -21,10 +21,11 @@ def test_load_default_config():
     enabled_list = cfg.get_enabled_hooks()
     assert "crypto.cipher" in enabled_list
     assert "antitamper.root" in enabled_list
-    assert len(enabled_list) == 9
+    assert "antitamper.root_exec" in enabled_list
+    assert len(enabled_list) == 10
 
     hooks = cfg.list_hooks()
-    assert len(hooks) == 9
+    assert len(hooks) == 10
     for h in hooks:
         assert h["enabled"] is True
         assert len(h["description"]) > 0

@@ -7,6 +7,7 @@ hooks:
     native: true
   antitamper:
     root: true
+    root_exec: true
     debugger: true
     emulator: true
     ssl_pinning: true

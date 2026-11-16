@@ -15,6 +15,7 @@
     }
 
     var rootEnabled = isHookEnabled("root");
+    var rootExecEnabled = rootEnabled && isHookEnabled("root_exec");
     var debuggerEnabled = isHookEnabled("debugger");
     var emulatorEnabled = isHookEnabled("emulator");
     var sslPinningEnabled = isHookEnabled("ssl_pinning");
@@ -63,7 +64,7 @@
             // java.io.File.exists is deliberately NOT patched through the Java bridge:
             // it is a hot framework method and patching it crashed the target (ART
             // SIGSEGV / JNI abort) on the Android 11 x86 emulator. Hooking libc
-            // access/faccessat/stat covers Java and native root checks alike.
+            // access/faccessat/stat/open covers Java and native root checks alike.
             (function installNativeFileCheckHooks() {
                 if (typeof Interceptor === "undefined" || typeof Process === "undefined") {
                     return;
@@ -77,10 +78,17 @@
 
                 // pathArg = index of the path argument in each libc function
                 var NATIVE_TARGETS = [
-                    { name: "access", pathArg: 0 },
-                    { name: "faccessat", pathArg: 1 },
-                    { name: "stat", pathArg: 0 },
-                    { name: "stat64", pathArg: 0 }
+                    { name: "access", pathArg: 0, isSuccess: function (r) { return r.toInt32() === 0; } },
+                    { name: "faccessat", pathArg: 1, isSuccess: function (r) { return r.toInt32() === 0; } },
+                    { name: "stat", pathArg: 0, isSuccess: function (r) { return r.toInt32() === 0; } },
+                    { name: "stat64", pathArg: 0, isSuccess: function (r) { return r.toInt32() === 0; } },
+                    { name: "lstat", pathArg: 0, isSuccess: function (r) { return r.toInt32() === 0; } },
+                    { name: "lstat64", pathArg: 0, isSuccess: function (r) { return r.toInt32() === 0; } },
+                    { name: "open", pathArg: 0, isSuccess: function (r) { return r.toInt32() >= 0; } },
+                    { name: "openat", pathArg: 1, isSuccess: function (r) { return r.toInt32() >= 0; } },
+                    { name: "fopen", pathArg: 0, isSuccess: function (r) { return !r.isNull(); } },
+                    { name: "readlink", pathArg: 0, isSuccess: function (r) { return r.toInt32() >= 0; } },
+                    { name: "readlinkat", pathArg: 1, isSuccess: function (r) { return r.toInt32() >= 0; } }
                 ];
                 var reporting = false;
 
@@ -96,7 +104,22 @@
 
                 function nativeBacktrace(context) {
                     try {
-                        return Thread.backtrace(context, Backtracer.FUZZY)
+                        var frames = [];
+                        if (typeof Backtracer !== "undefined" && Backtracer.ACCURATE) {
+                            try {
+                                frames = Thread.backtrace(context, Backtracer.ACCURATE);
+                            } catch (e) {
+                                frames = [];
+                            }
+                        }
+                        if ((!frames || frames.length === 0) && typeof Backtracer !== "undefined" && Backtracer.FUZZY) {
+                            try {
+                                frames = Thread.backtrace(context, Backtracer.FUZZY);
+                            } catch (e) {
+                                frames = [];
+                            }
+                        }
+                        return (frames || [])
                             .slice(0, 10)
                             .map(function (addr) { return String(DebugSymbol.fromAddress(addr)); });
                     } catch (e) {
@@ -120,10 +143,13 @@
                                     return;
                                 }
                                 try {
-                                    var p = args[target.pathArg].readCString();
-                                    if (p && matchesRootIndicator(p)) {
-                                        this.rootPath = p;
-                                        this.rootTrace = nativeBacktrace(this.context);
+                                    var ptr = args[target.pathArg];
+                                    if (ptr && !ptr.isNull()) {
+                                        var p = ptr.readCString();
+                                        if (p && matchesRootIndicator(p)) {
+                                            this.rootPath = p;
+                                            this.rootTrace = nativeBacktrace(this.context);
+                                        }
                                     }
                                 } catch (e) {}
                             },
@@ -133,8 +159,12 @@
                                 }
                                 reporting = true;
                                 try {
-                                    // libc returns 0 on success (path exists), -1 otherwise
-                                    var exists = retval.toInt32() === 0;
+                                    var exists = false;
+                                    if (target.isSuccess) {
+                                        exists = Boolean(target.isSuccess(retval));
+                                    } else {
+                                        exists = retval.toInt32() === 0;
+                                    }
                                     send({
                                         schema_version: 1,
                                         timestamp: new Date().toISOString(),
@@ -158,64 +188,66 @@
             })();
 
             // 1.2 java.lang.Runtime.exec
-            try {
-                var RuntimeClass = Java.use("java.lang.Runtime");
-                var ROOT_CMDS = ["su", "which", "busybox", "mount", "getprop ro.build.tags"];
-                var execOverloads = RuntimeClass.exec.overloads;
+            if (rootExecEnabled) {
+                try {
+                    var RuntimeClass = Java.use("java.lang.Runtime");
+                    var ROOT_CMDS = ["su", "which", "busybox", "mount", "getprop ro.build.tags"];
+                    var execOverloads = RuntimeClass.exec.overloads;
 
-                for (var j = 0; j < execOverloads.length; j++) {
-                    (function (origExec) {
-                        origExec.implementation = function () {
-                            var cmdStr = "";
-                            if (arguments.length > 0) {
-                                var arg0 = arguments[0];
-                                if (typeof arg0 === "string") {
-                                    cmdStr = arg0;
-                                } else if (arg0 && arg0.length !== undefined) {
-                                    var parts = [];
-                                    for (var a = 0; a < arg0.length; a++) {
-                                        parts.push(arg0[a]);
-                                    }
-                                    cmdStr = parts.join(" ");
-                                } else if (arg0) {
-                                    cmdStr = arg0.toString();
-                                }
-                            }
-
-                            var ret = origExec.apply(this, arguments);
-
-                            try {
-                                var lowerCmd = cmdStr.toLowerCase();
-                                var isRootExec = false;
-                                for (var c = 0; c < ROOT_CMDS.length; c++) {
-                                    if (lowerCmd.indexOf(ROOT_CMDS[c]) !== -1) {
-                                        isRootExec = true;
-                                        break;
+                    for (var j = 0; j < execOverloads.length; j++) {
+                        (function (origExec) {
+                            origExec.implementation = function () {
+                                var cmdStr = "";
+                                if (arguments.length > 0) {
+                                    var arg0 = arguments[0];
+                                    if (typeof arg0 === "string") {
+                                        cmdStr = arg0;
+                                    } else if (arg0 && arg0.length !== undefined) {
+                                        var parts = [];
+                                        for (var a = 0; a < arg0.length; a++) {
+                                            parts.push(arg0[a]);
+                                        }
+                                        cmdStr = parts.join(" ");
+                                    } else if (arg0) {
+                                        cmdStr = arg0.toString();
                                     }
                                 }
 
-                                if (isRootExec) {
-                                    send({
-                                        schema_version: 1,
-                                        timestamp: new Date().toISOString(),
-                                        hook: "tamper.root_check",
-                                        class: "java.lang.Runtime",
-                                        method: "exec",
-                                        args: {
-                                            technique: "exec",
-                                            command: cmdStr,
-                                            returned: "Process"
-                                        },
-                                        result_summary: "executed: " + cmdStr
-                                    });
-                                }
-                            } catch (e) {}
+                                var ret = origExec.apply(this, arguments);
 
-                            return ret;
-                        };
-                    })(execOverloads[j]);
-                }
-            } catch (err) {}
+                                try {
+                                    var lowerCmd = cmdStr.toLowerCase();
+                                    var isRootExec = false;
+                                    for (var c = 0; c < ROOT_CMDS.length; c++) {
+                                        if (lowerCmd.indexOf(ROOT_CMDS[c]) !== -1) {
+                                            isRootExec = true;
+                                            break;
+                                        }
+                                    }
+
+                                    if (isRootExec) {
+                                        send({
+                                            schema_version: 1,
+                                            timestamp: new Date().toISOString(),
+                                            hook: "tamper.root_check",
+                                            class: "java.lang.Runtime",
+                                            method: "exec",
+                                            args: {
+                                                technique: "exec",
+                                                command: cmdStr,
+                                                returned: "Process"
+                                            },
+                                            result_summary: "executed: " + cmdStr
+                                        });
+                                    }
+                                } catch (e) {}
+
+                                return ret;
+                            };
+                        })(execOverloads[j]);
+                    }
+                } catch (err) {}
+            }
         }
 
         // ==========================================

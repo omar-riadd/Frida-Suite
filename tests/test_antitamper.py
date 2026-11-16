@@ -201,16 +201,32 @@ def test_antitamper_runtime_in_node():
     var Interceptor = {
       attach: function(addr, callbacks) { nativeHooks[addr] = callbacks; }
     };
-    var Thread = { backtrace: function() { return ["0x1"]; } };
-    var Backtracer = { FUZZY: 1 };
+    var Thread = {
+      backtrace: function(ctx, type) {
+        // Return empty on ACCURATE to test fallback to FUZZY
+        if (type === 1) return [];
+        return ["0x1"];
+      }
+    };
+    var Backtracer = { ACCURATE: 1, FUZZY: 2 };
     var DebugSymbol = { fromAddress: function(a) { return "libc.so!access"; } };
 
     function fakeLibcCall(fnName, path, retval) {
       var ctx = {};
-      var pathArg = { readCString: function() { return path; } };
-      var argv = fnName === "faccessat" ? [0, pathArg] : [pathArg];
+      var pathArg = (fnName === "faccessat" || fnName === "openat" || fnName === "readlinkat") ? 1 : 0;
+      var argv = [];
+      for (var i = 0; i < 4; i++) {
+        argv.push({ isNull: function() { return true; }, readCString: function() { return ""; } });
+      }
+      argv[pathArg] = {
+        isNull: function() { return false; },
+        readCString: function() { return path; }
+      };
       nativeHooks[fnName].onEnter.call(ctx, argv);
-      nativeHooks[fnName].onLeave.call(ctx, { toInt32: function() { return retval; } });
+      var retObj = typeof retval === "number" ?
+        { toInt32: function() { return retval; }, isNull: function() { return retval === 0; } } :
+        retval;
+      nativeHooks[fnName].onLeave.call(ctx, retObj);
     }
 
     var Java = {
@@ -261,6 +277,7 @@ def test_antitamper_runtime_in_node():
       hooks: {
         antitamper: {
           root: true,
+          root_exec: true,
           debugger: true,
           emulator: true
         }
@@ -276,8 +293,14 @@ def test_antitamper_runtime_in_node():
     // Test 2: libc access() on a normal path (must not be reported)
     fakeLibcCall("access", "/storage/emulated/0/DCIM/photo.jpg", 0);
 
-    // Test 2b: libc faccessat() (path is arg 1) on a missing root path
+    // Test 2b: libc faccessat() on missing root path
     fakeLibcCall("faccessat", "/system/app/Superuser.apk", -1);
+
+    // Test 2c: libc open() on existing root path
+    fakeLibcCall("open", "/system/bin/which", 3);
+
+    // Test 2d: libc fopen() on null (missing) root path
+    fakeLibcCall("fopen", "/data/local/su", { isNull: function() { return true; } });
 
     // Test 3: Runtime.exec on "su"
     runtimeExecImpl.call({}, ["su"]);
@@ -308,9 +331,9 @@ def test_antitamper_runtime_in_node():
     note_event = [e for e in events if e["hook"] == "session.note"][0]
     assert note_event["args"]["code"] == "hook_unsupported"
 
-    # Confirm root checks fired for native su/Superuser paths and su exec, but not for innocent files
+    # Confirm root checks fired for native root paths and su exec
     root_events = [e for e in events if e["hook"] == "tamper.root_check"]
-    assert len(root_events) == 3
+    assert len(root_events) == 5
     assert root_events[0]["args"]["technique"] == "file_exists"
     assert root_events[0]["args"]["path"] == "/system/xbin/su"
     assert root_events[0]["args"]["returned"] is True
@@ -320,8 +343,16 @@ def test_antitamper_runtime_in_node():
     assert root_events[1]["args"]["path"] == "/system/app/Superuser.apk"
     assert root_events[1]["args"]["returned"] is False
     assert root_events[1]["method"] == "faccessat"
-    assert root_events[2]["args"]["technique"] == "exec"
-    assert root_events[2]["args"]["command"] == "su"
+    assert root_events[2]["args"]["technique"] == "file_exists"
+    assert root_events[2]["args"]["path"] == "/system/bin/which"
+    assert root_events[2]["args"]["returned"] is True
+    assert root_events[2]["method"] == "open"
+    assert root_events[3]["args"]["technique"] == "file_exists"
+    assert root_events[3]["args"]["path"] == "/data/local/su"
+    assert root_events[3]["args"]["returned"] is False
+    assert root_events[3]["method"] == "fopen"
+    assert root_events[4]["args"]["technique"] == "exec"
+    assert root_events[4]["args"]["command"] == "su"
 
     # Confirm debugger check fired
     debug_events = [e for e in events if e["hook"] == "tamper.debugger_check"]
@@ -335,10 +366,11 @@ def test_antitamper_runtime_in_node():
 
 
 def test_antitamper_toggling_in_node():
-    """Verify in JavaScript runtime that disabling root skips root hooks."""
+    """Verify in JavaScript runtime that disabling root or root_exec behaves correctly."""
     node_script = """
     var fs = require("fs");
     var nativeAttached = 0;
+    var runtimeExecHooked = false;
 
     var Process = {
       getModuleByName: function() {
@@ -351,14 +383,23 @@ def test_antitamper_toggling_in_node():
       available: true,
       perform: function(cb) { cb(); },
       use: function(cls) {
+        if (cls === "java.lang.Runtime") {
+          var execOverload = {};
+          Object.defineProperty(execOverload, "implementation", {
+            set: function() { runtimeExecHooked = true; }
+          });
+          return { exec: { overloads: [execOverload] } };
+        }
         return { overloads: [] };
       }
     };
 
+    // Case 1: root enabled, root_exec disabled
     var CONFIG = {
       hooks: {
         antitamper: {
-          root: false,
+          root: true,
+          root_exec: false,
           debugger: false,
           emulator: false
         }
@@ -368,12 +409,28 @@ def test_antitamper_toggling_in_node():
     var scriptCode = fs.readFileSync("hooks/antitamper.js", "utf8");
     eval(scriptCode);
 
-    console.log(JSON.stringify({ nativeAttached: nativeAttached }));
+    var resCase1 = { nativeAttached: nativeAttached, runtimeExecHooked: runtimeExecHooked };
+
+    // Case 2: root disabled entirely
+    nativeAttached = 0;
+    runtimeExecHooked = false;
+    CONFIG.hooks.antitamper.root = false;
+    eval(scriptCode);
+
+    var resCase2 = { nativeAttached: nativeAttached, runtimeExecHooked: runtimeExecHooked };
+
+    console.log(JSON.stringify({ case1: resCase1, case2: resCase2 }));
     """
 
     res = subprocess.run(["node", "-e", node_script], capture_output=True, text=True, check=True)
     out = json.loads(res.stdout)
-    assert out["nativeAttached"] == 0
+    # Case 1: native hooks attached (> 0), Runtime.exec NOT hooked
+    assert out["case1"]["nativeAttached"] > 0
+    assert out["case1"]["runtimeExecHooked"] is False
+    # Case 2: root disabled completely, 0 native hooks attached
+    assert out["case2"]["nativeAttached"] == 0
+    assert out["case2"]["runtimeExecHooked"] is False
+
 
 
 def test_ssl_pinning_runtime_in_node():
