@@ -186,26 +186,37 @@ def test_antitamper_runtime_in_node():
     var sentMessages = [];
     var send = function(msg) { sentMessages.push(msg); };
 
-    var fileHookedImpl = null;
     var runtimeExecImpl = null;
     var debugConnectedImpl = null;
     var sysPropImpl = null;
+
+    var nativeHooks = {};
+    var Process = {
+      getModuleByName: function(name) {
+        return {
+          findExportByName: function(fn) { return fn; }
+        };
+      }
+    };
+    var Interceptor = {
+      attach: function(addr, callbacks) { nativeHooks[addr] = callbacks; }
+    };
+    var Thread = { backtrace: function() { return ["0x1"]; } };
+    var Backtracer = { FUZZY: 1 };
+    var DebugSymbol = { fromAddress: function(a) { return "libc.so!access"; } };
+
+    function fakeLibcCall(fnName, path, retval) {
+      var ctx = {};
+      var pathArg = { readCString: function() { return path; } };
+      var argv = fnName === "faccessat" ? [0, pathArg] : [pathArg];
+      nativeHooks[fnName].onEnter.call(ctx, argv);
+      nativeHooks[fnName].onLeave.call(ctx, { toInt32: function() { return retval; } });
+    }
 
     var Java = {
       available: true,
       perform: function(cb) { cb(); },
       use: function(cls) {
-        if (cls === "java.io.File") {
-          var mockFile = {
-            exists: {
-              call: function(thiz) { return thiz._mockExists; }
-            }
-          };
-          Object.defineProperty(mockFile.exists, "implementation", {
-            set: function(fn) { fileHookedImpl = fn; }
-          });
-          return mockFile;
-        }
         if (cls === "java.lang.Runtime") {
           var execOverload = {
             apply: function(thiz, args) { return "MockProcess"; }
@@ -259,19 +270,14 @@ def test_antitamper_runtime_in_node():
     var scriptCode = fs.readFileSync("hooks/antitamper.js", "utf8");
     eval(scriptCode);
 
-    // Test 1: File.exists on root path
-    var dummyRootFile = {
-      _mockExists: true,
-      getAbsolutePath: function() { return "/system/xbin/su"; }
-    };
-    var resRoot = fileHookedImpl.call(dummyRootFile);
+    // Test 1: libc access() on a root path that exists
+    fakeLibcCall("access", "/system/xbin/su", 0);
 
-    // Test 2: File.exists on normal path
-    var dummyNormalFile = {
-      _mockExists: true,
-      getAbsolutePath: function() { return "/storage/emulated/0/DCIM/photo.jpg"; }
-    };
-    fileHookedImpl.call(dummyNormalFile);
+    // Test 2: libc access() on a normal path (must not be reported)
+    fakeLibcCall("access", "/storage/emulated/0/DCIM/photo.jpg", 0);
+
+    // Test 2b: libc faccessat() (path is arg 1) on a missing root path
+    fakeLibcCall("faccessat", "/system/app/Superuser.apk", -1);
 
     // Test 3: Runtime.exec on "su"
     runtimeExecImpl.call({}, ["su"]);
@@ -302,13 +308,20 @@ def test_antitamper_runtime_in_node():
     note_event = [e for e in events if e["hook"] == "session.note"][0]
     assert note_event["args"]["code"] == "hook_unsupported"
 
-    # Confirm root checks fired for su path and su exec, but not for innocent files
+    # Confirm root checks fired for native su/Superuser paths and su exec, but not for innocent files
     root_events = [e for e in events if e["hook"] == "tamper.root_check"]
-    assert len(root_events) == 2
+    assert len(root_events) == 3
     assert root_events[0]["args"]["technique"] == "file_exists"
     assert root_events[0]["args"]["path"] == "/system/xbin/su"
-    assert root_events[1]["args"]["technique"] == "exec"
-    assert root_events[1]["args"]["command"] == "su"
+    assert root_events[0]["args"]["returned"] is True
+    assert root_events[0]["class"] == "libc"
+    assert root_events[0]["method"] == "access"
+    assert root_events[1]["args"]["technique"] == "file_exists"
+    assert root_events[1]["args"]["path"] == "/system/app/Superuser.apk"
+    assert root_events[1]["args"]["returned"] is False
+    assert root_events[1]["method"] == "faccessat"
+    assert root_events[2]["args"]["technique"] == "exec"
+    assert root_events[2]["args"]["command"] == "su"
 
     # Confirm debugger check fired
     debug_events = [e for e in events if e["hook"] == "tamper.debugger_check"]
@@ -325,19 +338,19 @@ def test_antitamper_toggling_in_node():
     """Verify in JavaScript runtime that disabling root skips root hooks."""
     node_script = """
     var fs = require("fs");
-    var fileHooked = false;
+    var nativeAttached = 0;
+
+    var Process = {
+      getModuleByName: function() {
+        return { findExportByName: function(fn) { return fn; } };
+      }
+    };
+    var Interceptor = { attach: function() { nativeAttached++; } };
 
     var Java = {
       available: true,
       perform: function(cb) { cb(); },
       use: function(cls) {
-        if (cls === "java.io.File") {
-          var mockFile = { exists: {} };
-          Object.defineProperty(mockFile.exists, "implementation", {
-            set: function() { fileHooked = true; }
-          });
-          return mockFile;
-        }
         return { overloads: [] };
       }
     };
@@ -355,12 +368,12 @@ def test_antitamper_toggling_in_node():
     var scriptCode = fs.readFileSync("hooks/antitamper.js", "utf8");
     eval(scriptCode);
 
-    console.log(JSON.stringify({ fileHooked: fileHooked }));
+    console.log(JSON.stringify({ nativeAttached: nativeAttached }));
     """
 
     res = subprocess.run(["node", "-e", node_script], capture_output=True, text=True, check=True)
     out = json.loads(res.stdout)
-    assert out["fileHooked"] is False
+    assert out["nativeAttached"] == 0
 
 
 def test_ssl_pinning_runtime_in_node():

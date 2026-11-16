@@ -59,37 +59,103 @@
                 "/system/sd/xbin/su", "/system/bin/failsafe/su"
             ];
 
-            // 1.1 java.io.File.exists
-            try {
-                var FileClass = Java.use("java.io.File");
-                var origExists = FileClass.exists;
-                FileClass.exists.implementation = function () {
-                    var ret = origExists.call(this);
-                    try {
-                        var path = this.getAbsolutePath();
-                        var lowerPath = path.toLowerCase();
-                        for (var i = 0; i < ROOT_FILE_INDICATORS.length; i++) {
-                            if (lowerPath.indexOf(ROOT_FILE_INDICATORS[i]) !== -1) {
-                                send({
-                                    schema_version: 1,
-                                    timestamp: new Date().toISOString(),
-                                    hook: "tamper.root_check",
-                                    class: "java.io.File",
-                                    method: "exists",
-                                    args: {
-                                        technique: "file_exists",
-                                        path: path,
-                                        returned: ret
-                                    },
-                                    result_summary: "returned " + ret
-                                });
-                                break;
-                            }
+            // 1.1 File-existence checks, observed at the native libc layer.
+            // java.io.File.exists is deliberately NOT patched through the Java bridge:
+            // it is a hot framework method and patching it crashed the target (ART
+            // SIGSEGV / JNI abort) on the Android 11 x86 emulator. Hooking libc
+            // access/faccessat/stat covers Java and native root checks alike.
+            (function installNativeFileCheckHooks() {
+                if (typeof Interceptor === "undefined" || typeof Process === "undefined") {
+                    return;
+                }
+                var libc = null;
+                try {
+                    libc = Process.getModuleByName("libc.so");
+                } catch (e) {
+                    return;
+                }
+
+                // pathArg = index of the path argument in each libc function
+                var NATIVE_TARGETS = [
+                    { name: "access", pathArg: 0 },
+                    { name: "faccessat", pathArg: 1 },
+                    { name: "stat", pathArg: 0 },
+                    { name: "stat64", pathArg: 0 }
+                ];
+                var reporting = false;
+
+                function matchesRootIndicator(path) {
+                    var lowerPath = path.toLowerCase();
+                    for (var i = 0; i < ROOT_FILE_INDICATORS.length; i++) {
+                        if (lowerPath.indexOf(ROOT_FILE_INDICATORS[i]) !== -1) {
+                            return true;
                         }
+                    }
+                    return false;
+                }
+
+                function nativeBacktrace(context) {
+                    try {
+                        return Thread.backtrace(context, Backtracer.FUZZY)
+                            .slice(0, 10)
+                            .map(function (addr) { return String(DebugSymbol.fromAddress(addr)); });
+                    } catch (e) {
+                        return [];
+                    }
+                }
+
+                NATIVE_TARGETS.forEach(function (target) {
+                    var addr = null;
+                    try {
+                        addr = libc.findExportByName(target.name);
                     } catch (e) {}
-                    return ret;
-                };
-            } catch (err) {}
+                    if (!addr) {
+                        return;
+                    }
+                    try {
+                        Interceptor.attach(addr, {
+                            onEnter: function (args) {
+                                this.rootPath = null;
+                                if (reporting) {
+                                    return;
+                                }
+                                try {
+                                    var p = args[target.pathArg].readCString();
+                                    if (p && matchesRootIndicator(p)) {
+                                        this.rootPath = p;
+                                        this.rootTrace = nativeBacktrace(this.context);
+                                    }
+                                } catch (e) {}
+                            },
+                            onLeave: function (retval) {
+                                if (this.rootPath === null || reporting) {
+                                    return;
+                                }
+                                reporting = true;
+                                try {
+                                    // libc returns 0 on success (path exists), -1 otherwise
+                                    var exists = retval.toInt32() === 0;
+                                    send({
+                                        schema_version: 1,
+                                        timestamp: new Date().toISOString(),
+                                        hook: "tamper.root_check",
+                                        class: "libc",
+                                        method: target.name,
+                                        args: {
+                                            technique: "file_exists",
+                                            path: this.rootPath,
+                                            returned: exists
+                                        },
+                                        result_summary: "returned " + exists,
+                                        stack_trace: this.rootTrace
+                                    });
+                                } catch (e) {}
+                                reporting = false;
+                            }
+                        });
+                    } catch (e) {}
+                });
+            })();
 
             // 1.2 java.lang.Runtime.exec
             try {
