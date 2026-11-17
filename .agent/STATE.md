@@ -23,8 +23,8 @@ ui-plan.md & plan.md | Current phase: Complete (MVP T-001..T-012 & U-001..U-014 
 1. Run `project-improver` in a new session to plan post-MVP enhancements (e.g. additional native crypto algorithm support, Frida dynamic hook hot-reloading, or automated reporting export).
 
 ## Decisions made (and why)
-- Native libc hooks for root file checks: Hooking `java.io.File.exists` via the Frida Java bridge crashed ART on the Android 11 x86 emulator (`SIGSEGV` in `art::ArtMethod::GetObsoleteDexCache` and JNI `DeleteGlobalRef` abort on unattached thread) due to frequent cross-thread invocations. Native `Interceptor` hooks on libc avoid ART method modification entirely.
-- Native `ExecStrings` hook for command execution: Hooking Java `ProcessBuilder.start` or `Runtime.exec` causes ART quick-compiler crashes on x86 emulators when ART inspects method headers (`art::OatQuickMethodHeader::GetCodeSize() const` SEGV at 0x0). Intercepting `libjavacore.so`'s exported `ExecStrings` constructor captures `argv` from the native struct offset without touching ART bytecode or ArtMethod structs.
+- Native libc hooks for root file checks: Hooking `java.io.File.exists` via the Frida Java bridge caused fatal `SIGSEGV` in `art::ArtMethod::GetObsoleteDexCache()+120` and JNI `DeleteGlobalRef` aborts on unattached threads because `File.exists` is a hot method called concurrently across threads during dexloading. Replaced with native `Interceptor` hooks on 11 libc functions (`access`, `faccessat`, `stat`, `stat64`, `lstat`, `lstat64`, `open`, `openat`, `fopen`, `readlink`, `readlinkat`) and dual-mode `Backtracer` (`ACCURATE` with `FUZZY` fallback). Completely eliminates ART method patching.
+- Native `ExecStrings` hook for process execution: Hooking Java `Runtime.exec` overloads caused recursive trampoline re-entrancy, while hooking `ProcessBuilder.start` caused a fatal `SIGSEGV` (null pointer dereference at `0x0`) in `art::OatQuickMethodHeader::GetCodeSize() const+37` when ART's quick/JIT compiler inspected code headers of Frida's trampolines. Resolved by intercepting the native C++ `ExecStrings` constructor in `libjavacore.so` (`_ZN11ExecStringsC1EP7_JNIEnvP13_jobjectArray` / `C2`) and reading the native `char** argv` at struct offset `pointerSize * 2`. Captures `which su` directly from native memory with zero Java method interference. See `docs/CRASH_INVESTIGATION.md`.
 - Add `root_exec` toggle under `antitamper`: Allows isolating process execution hook from file-existence checks during troubleshooting.
 - Bundle `frida_tools/bridges/java.js` directly in `load_hook_script()`: Frida 17 removed the built-in `Java` global from `frida-server`, so scripts without the bridge returned early.
 - Companion `AndroLabServer` Python 3 replacement (`~/Downloads/Android-InsecureBankv2/AndroLabServer/server.py`) used on port `8888` with AVD Preferences set to `10.0.2.2:8888`.
@@ -44,9 +44,10 @@ ui-plan.md & plan.md | Current phase: Complete (MVP T-001..T-012 & U-001..U-014 
 - `core/config.py`: Configuration schema, metadata, and toggles (including `root_exec`)
 - `hooks/crypto.js`: JCA `Cipher`, `Mac`, `MessageDigest`, `KeyGenerator` hooks
 - `hooks/antitamper.js`: Native libc root hooks, `ExecStrings`, debugger, emulator, and SSL pinning hooks
+- `docs/CRASH_INVESTIGATION.md`: In-depth root cause analysis and resolution for ART SIGSEGV crashes
 - `docs/EVENT_SCHEMA.md`: Event contracts and hook signatures
 
 ## Git
 - Branch: main
-- Last commit: 1dea804 docs: record full live verification of attach and spawn workflows
+- Last commit: ab65e82 docs: update project state
 - Working tree: clean
