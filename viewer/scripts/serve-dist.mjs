@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+// Normalize distDir at startup to guarantee consistent path prefix comparison
 const distDir = path.resolve(__dirname, '../dist');
 const port = parseInt(process.env.PORT || '4173', 10);
 const host = '127.0.0.1';
@@ -22,8 +23,32 @@ const mimeTypes = {
 };
 
 const server = http.createServer((req, res) => {
-  const urlPath = req.url ? req.url.split('?')[0] : '/';
-  let filePath = path.join(distDir, urlPath);
+  let rawUrl = req.url ? req.url.split('?')[0] : '/';
+  let urlPath = '/';
+  try {
+    urlPath = decodeURIComponent(rawUrl);
+  } catch {
+    res.writeHead(400);
+    res.end('Bad Request');
+    return;
+  }
+
+  // Reject null byte injection attempts
+  if (urlPath.includes('\0')) {
+    res.writeHead(400);
+    res.end('Bad Request');
+    return;
+  }
+
+  // Security check: resolve requested file and prevent directory traversal outside distDir
+  const resolved = path.resolve(distDir, '.' + urlPath);
+  if (resolved !== distDir && !resolved.startsWith(distDir + path.sep)) {
+    res.writeHead(403);
+    res.end('Forbidden');
+    return;
+  }
+
+  let filePath = resolved;
 
   if (fs.existsSync(filePath) && fs.statSync(filePath).isDirectory()) {
     filePath = path.join(filePath, 'index.html');
@@ -31,6 +56,13 @@ const server = http.createServer((req, res) => {
 
   if (!fs.existsSync(filePath)) {
     filePath = path.join(distDir, 'index.html');
+  }
+
+  // Re-verify after fallback
+  if (filePath !== distDir && !filePath.startsWith(distDir + path.sep)) {
+    res.writeHead(403);
+    res.end('Forbidden');
+    return;
   }
 
   const ext = path.extname(filePath).toLowerCase();

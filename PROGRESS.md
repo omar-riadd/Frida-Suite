@@ -4,7 +4,7 @@
 - [x] **Step-1**: Fix raw key leak in Cipher.init
 - [x] **Step-2**: Fix pyproject.toml package data
 - [x] **Step-3**: Fix config validation, hex padding, NaN sort, and bool-as-int
-- [ ] **Step-4**: Fix path traversal in serve-dist.mjs
+- [x] **Step-4**: Fix path traversal in serve-dist.mjs
 - [ ] **Step-5**: Fix thread-safe session teardown
 - [ ] **Step-6**: Fix CSP and GCMParameterSpec handling
 
