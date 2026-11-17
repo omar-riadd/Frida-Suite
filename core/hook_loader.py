@@ -13,6 +13,13 @@ class HookLoaderError(Exception):
 
 def get_hooks_dir() -> Path:
     """Return the absolute path to the hooks/ directory."""
+    try:
+        import hooks
+        hooks_dir = Path(hooks.__file__).resolve().parent
+        if hooks_dir.is_dir() and (hooks_dir / "crypto.js").is_file():
+            return hooks_dir
+    except (ImportError, AttributeError):
+        pass
     return Path(__file__).resolve().parent.parent / "hooks"
 
 

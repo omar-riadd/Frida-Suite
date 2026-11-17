@@ -2,7 +2,7 @@
 
 ## Phase 1: Critical Fixes
 - [x] **Step-1**: Fix raw key leak in Cipher.init
-- [ ] **Step-2**: Fix pyproject.toml package data
+- [x] **Step-2**: Fix pyproject.toml package data
 - [ ] **Step-3**: Fix config validation, hex padding, NaN sort, and bool-as-int
 - [ ] **Step-4**: Fix path traversal in serve-dist.mjs
 - [ ] **Step-5**: Fix thread-safe session teardown

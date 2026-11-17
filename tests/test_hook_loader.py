@@ -23,6 +23,19 @@ def test_get_hooks_dir_exists():
     assert (hooks_dir / "crypto.js").is_file()
 
 
+def test_get_hooks_dir_via_package_and_fallback():
+    """Verify get_hooks_dir resolves via hooks package and fallback path."""
+    import hooks
+    hooks_dir = get_hooks_dir()
+    assert hooks_dir == Path(hooks.__file__).resolve().parent
+    assert (hooks_dir / "crypto.js").is_file()
+
+    with patch.dict("sys.modules", {"hooks": None}):
+        fallback_dir = get_hooks_dir()
+        assert fallback_dir.is_dir()
+        assert (fallback_dir / "crypto.js").is_file()
+
+
 def test_get_hook_script_path():
     path = get_hook_script_path("crypto.js")
     assert path.name == "crypto.js"

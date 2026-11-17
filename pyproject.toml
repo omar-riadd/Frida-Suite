@@ -29,4 +29,9 @@ frida-suite = "cli.main:cli"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["frida_suite*", "cli*", "core*", "report*"]
+include = ["cli*", "core*", "report*", "hooks*", "config*"]
+
+[tool.setuptools.package-data]
+hooks = ["*.js"]
+config = ["*.yaml"]
+report = ["templates/*.j2"]

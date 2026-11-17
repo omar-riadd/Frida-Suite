@@ -90,6 +90,14 @@ class Config:
 
 def get_default_config_path() -> Path:
     """Return default config path relative to repository root."""
+    try:
+        import config
+        cfg_dir = Path(config.__file__).resolve().parent
+        candidate = cfg_dir / "default.yaml"
+        if candidate.is_file():
+            return candidate
+    except (ImportError, AttributeError):
+        pass
     return Path(__file__).resolve().parent.parent / "config" / "default.yaml"
 
 
