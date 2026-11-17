@@ -187,66 +187,90 @@
                 });
             })();
 
-            // 1.2 Process execution check (ProcessBuilder.start)
-            // Hooking java.lang.ProcessBuilder.start instead of Runtime.exec:
-            // All Runtime.exec overloads in Android delegate directly to ProcessBuilder.start(),
-            // which has a single method signature without overload recursion, preventing the
-            // ART JNI trampoline DexCache crash on x86 emulators.
+            // 1.2 Native process execution check (libjavacore.so ExecStrings)
+            // Intercepts the native C++ ExecStrings constructor in libjavacore.so that transforms
+            // Java String[] commands into native char** argv before process execution.
+            // Avoids patching Java methods (ProcessBuilder/Runtime) which corrupts ART DexCache on x86 emulators.
             if (rootExecEnabled) {
-                try {
-                    var ProcessBuilderClass = Java.use("java.lang.ProcessBuilder");
-                    var ROOT_CMDS = ["su", "which", "busybox", "mount", "getprop ro.build.tags"];
+                (function installNativeExecHooks() {
+                    if (typeof Interceptor === "undefined" || typeof Process === "undefined") {
+                        return;
+                    }
+                    var javacore = null;
+                    try {
+                        javacore = Process.findModuleByName("libjavacore.so");
+                    } catch (e) {}
+                    if (!javacore) {
+                        return;
+                    }
 
-                    ProcessBuilderClass.start.implementation = function () {
-                        var cmdStr = "";
+                    var ROOT_CMDS = ["su", "which", "busybox", "mount", "getprop ro.build.tags"];
+                    var ctorSymbols = [
+                        "_ZN11ExecStringsC1EP7_JNIEnvP13_jobjectArray",
+                        "_ZN11ExecStringsC2EP7_JNIEnvP13_jobjectArray"
+                    ];
+
+                    ctorSymbols.forEach(function (sym) {
+                        var addr = null;
                         try {
-                            var cmdList = this.command();
-                            if (cmdList) {
-                                var size = cmdList.size();
-                                var parts = [];
-                                for (var i = 0; i < size; i++) {
-                                    parts.push(String(cmdList.get(i)));
-                                }
-                                cmdStr = parts.join(" ");
-                            }
-                        } catch (e) {
-                            try {
-                                cmdStr = String(this.command());
-                            } catch (e2) {}
+                            addr = javacore.findExportByName(sym);
+                        } catch (e) {}
+                        if (!addr) {
+                            return;
                         }
 
-                        var ret = this.start();
-
                         try {
-                            var lowerCmd = cmdStr.toLowerCase();
-                            var isRootExec = false;
-                            for (var c = 0; c < ROOT_CMDS.length; c++) {
-                                if (lowerCmd.indexOf(ROOT_CMDS[c]) !== -1) {
-                                    isRootExec = true;
-                                    break;
+                            Interceptor.attach(addr, {
+                                onEnter: function (args) {
+                                    this.self = args[0];
+                                },
+                                onLeave: function (retval) {
+                                    try {
+                                        if (!this.self) return;
+                                        // In ExecStrings struct: offset 0 is JNIEnv*, offset 1 is jobjectArray, offset 2 is char** argv
+                                        var ptrSize = Process.pointerSize || 4;
+                                        var argvPtr = this.self.add(ptrSize * 2).readPointer();
+                                        if (argvPtr.isNull()) return;
+
+                                        var parts = [];
+                                        for (var i = 0; i < 30; i++) {
+                                            var strPtr = argvPtr.add(i * ptrSize).readPointer();
+                                            if (strPtr.isNull()) break;
+                                            var arg = strPtr.readCString();
+                                            if (arg) parts.push(arg);
+                                        }
+
+                                        var cmdStr = parts.join(" ");
+                                        var lowerCmd = cmdStr.toLowerCase();
+                                        var isRootExec = false;
+                                        for (var c = 0; c < ROOT_CMDS.length; c++) {
+                                            if (lowerCmd.indexOf(ROOT_CMDS[c]) !== -1) {
+                                                isRootExec = true;
+                                                break;
+                                            }
+                                        }
+
+                                        if (isRootExec) {
+                                            send({
+                                                schema_version: 1,
+                                                timestamp: new Date().toISOString(),
+                                                hook: "tamper.root_check",
+                                                class: "libjavacore",
+                                                method: "ExecStrings",
+                                                args: {
+                                                    technique: "exec",
+                                                    command: cmdStr,
+                                                    returned: "Process"
+                                                },
+                                                result_summary: "executed: " + cmdStr
+                                            });
+                                        }
+                                    } catch (e) {}
                                 }
-                            }
-
-                            if (isRootExec) {
-                                send({
-                                    schema_version: 1,
-                                    timestamp: new Date().toISOString(),
-                                    hook: "tamper.root_check",
-                                    class: "java.lang.ProcessBuilder",
-                                    method: "start",
-                                    args: {
-                                        technique: "exec",
-                                        command: cmdStr,
-                                        returned: "Process"
-                                    },
-                                    result_summary: "executed: " + cmdStr
-                                });
-                            }
+                            });
                         } catch (e) {}
-
-                        return ret;
-                    };
-                } catch (err) {}
+                    });
+                })();
             }
         }
 

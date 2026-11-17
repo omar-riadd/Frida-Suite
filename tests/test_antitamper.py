@@ -189,12 +189,18 @@ def test_antitamper_runtime_in_node():
     var runtimeExecImpl = null;
     var debugConnectedImpl = null;
     var sysPropImpl = null;
-
     var nativeHooks = {};
+
     var Process = {
+      pointerSize: 4,
+      findModuleByName: function(name) {
+        return {
+          findExportByName: function(sym) { return sym; }
+        };
+      },
       getModuleByName: function(name) {
         return {
-          findExportByName: function(fn) { return fn; }
+          findExportByName: function(sym) { return sym; }
         };
       }
     };
@@ -203,7 +209,6 @@ def test_antitamper_runtime_in_node():
     };
     var Thread = {
       backtrace: function(ctx, type) {
-        // Return empty on ACCURATE to test fallback to FUZZY
         if (type === 1) return [];
         return ["0x1"];
       }
@@ -229,19 +234,42 @@ def test_antitamper_runtime_in_node():
       nativeHooks[fnName].onLeave.call(ctx, retObj);
     }
 
+    function fakeExecStringsCall(parts) {
+      var sym = "_ZN11ExecStringsC1EP7_JNIEnvP13_jobjectArray";
+      var ctx = {};
+      var dummyArgv = parts.map(function(p) {
+        return {
+          isNull: function() { return false; },
+          readCString: function() { return p; }
+        };
+      });
+      dummyArgv.push({ isNull: function() { return true; } });
+      var argvPtr = {
+        isNull: function() { return false; },
+        add: function(offset) {
+          var idx = offset / 4;
+          return {
+            readPointer: function() {
+              return dummyArgv[idx] || { isNull: function() { return true; } };
+            }
+          };
+        }
+      };
+      var dummySelf = {
+        add: function(offset) {
+          return {
+            readPointer: function() { return argvPtr; }
+          };
+        }
+      };
+      nativeHooks[sym].onEnter.call(ctx, [dummySelf]);
+      nativeHooks[sym].onLeave.call(ctx, {});
+    }
+
     var Java = {
       available: true,
       perform: function(cb) { cb(); },
       use: function(cls) {
-        if (cls === "java.lang.ProcessBuilder") {
-          var mockPb = {
-            start: function() { return "MockProcess"; }
-          };
-          Object.defineProperty(mockPb.start, "implementation", {
-            set: function(fn) { runtimeExecImpl = fn; }
-          });
-          return mockPb;
-        }
         if (cls === "android.os.Debug") {
           var mockDebug = {
             isDebuggerConnected: {
@@ -300,29 +328,11 @@ def test_antitamper_runtime_in_node():
     // Test 2d: libc fopen() on null (missing) root path
     fakeLibcCall("fopen", "/data/local/su", { isNull: function() { return true; } });
 
-    // Test 3: ProcessBuilder on "su"
-    var dummyPb = {
-      start: function() { return "MockProcess"; },
-      command: function() {
-        return {
-          size: function() { return 1; },
-          get: function(i) { return "su"; }
-        };
-      }
-    };
-    runtimeExecImpl.call(dummyPb);
+    // Test 3: ExecStrings on "su"
+    fakeExecStringsCall(["su"]);
 
-    // Test 4: ProcessBuilder on normal command
-    var dummyNormalPb = {
-      start: function() { return "MockProcess"; },
-      command: function() {
-        return {
-          size: function() { return 2; },
-          get: function(i) { return ["ls", "-la"][i]; }
-        };
-      }
-    };
-    runtimeExecImpl.call(dummyNormalPb);
+    // Test 4: ExecStrings on normal command
+    fakeExecStringsCall(["ls", "-la"]);
 
     // Test 5: Debug.isDebuggerConnected
     debugConnectedImpl.call({});
@@ -367,8 +377,8 @@ def test_antitamper_runtime_in_node():
     assert root_events[3]["args"]["path"] == "/data/local/su"
     assert root_events[3]["args"]["returned"] is False
     assert root_events[3]["method"] == "fopen"
-    assert root_events[4]["class"] == "java.lang.ProcessBuilder"
-    assert root_events[4]["method"] == "start"
+    assert root_events[4]["class"] == "libjavacore"
+    assert root_events[4]["method"] == "ExecStrings"
     assert root_events[4]["args"]["technique"] == "exec"
     assert root_events[4]["args"]["command"] == "su"
 
@@ -388,26 +398,34 @@ def test_antitamper_toggling_in_node():
     node_script = """
     var fs = require("fs");
     var nativeAttached = 0;
-    var runtimeExecHooked = false;
+    var execCtorAttached = 0;
 
     var Process = {
+      pointerSize: 4,
+      findModuleByName: function() {
+        return {
+          findExportByName: function(sym) { return sym; }
+        };
+      },
       getModuleByName: function() {
-        return { findExportByName: function(fn) { return fn; } };
+        return {
+          findExportByName: function(sym) { return sym; }
+        };
       }
     };
-    var Interceptor = { attach: function() { nativeAttached++; } };
+    var Interceptor = {
+      attach: function(addr, callbacks) {
+        nativeAttached++;
+        if (typeof addr === "string" && addr.indexOf("ExecStrings") !== -1) {
+          execCtorAttached++;
+        }
+      }
+    };
 
     var Java = {
       available: true,
       perform: function(cb) { cb(); },
       use: function(cls) {
-        if (cls === "java.lang.ProcessBuilder") {
-          var mockPb = { start: function() {} };
-          Object.defineProperty(mockPb.start, "implementation", {
-            set: function() { runtimeExecHooked = true; }
-          });
-          return mockPb;
-        }
         return { overloads: [] };
       }
     };
@@ -427,27 +445,27 @@ def test_antitamper_toggling_in_node():
     var scriptCode = fs.readFileSync("hooks/antitamper.js", "utf8");
     eval(scriptCode);
 
-    var resCase1 = { nativeAttached: nativeAttached, runtimeExecHooked: runtimeExecHooked };
+    var resCase1 = { nativeAttached: nativeAttached, execCtorAttached: execCtorAttached };
 
     // Case 2: root disabled entirely
     nativeAttached = 0;
-    runtimeExecHooked = false;
+    execCtorAttached = 0;
     CONFIG.hooks.antitamper.root = false;
     eval(scriptCode);
 
-    var resCase2 = { nativeAttached: nativeAttached, runtimeExecHooked: runtimeExecHooked };
+    var resCase2 = { nativeAttached: nativeAttached, execCtorAttached: execCtorAttached };
 
     console.log(JSON.stringify({ case1: resCase1, case2: resCase2 }));
     """
 
     res = subprocess.run(["node", "-e", node_script], capture_output=True, text=True, check=True)
     out = json.loads(res.stdout)
-    # Case 1: native hooks attached (> 0), ProcessBuilder.start NOT hooked
+    # Case 1: native libc hooks attached (> 0), ExecStrings NOT attached
     assert out["case1"]["nativeAttached"] > 0
-    assert out["case1"]["runtimeExecHooked"] is False
+    assert out["case1"]["execCtorAttached"] == 0
     # Case 2: root disabled completely, 0 native hooks attached
     assert out["case2"]["nativeAttached"] == 0
-    assert out["case2"]["runtimeExecHooked"] is False
+    assert out["case2"]["execCtorAttached"] == 0
 
 
 
