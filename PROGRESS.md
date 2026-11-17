@@ -1,39 +1,36 @@
-# Project Progress
+# Improvement Plan Progress (improve-plan.md)
 
-## Phase 1: Foundation
-- [x] **T-001**: Repo and project skeleton
-- [x] **T-002**: CLI skeleton with click
-- [x] **T-003**: Config loader
-- [x] **T-004**: Session manager and JSONL logger
-- [x] **T-004a**: Pre-flight framework detection
-- [x] **T-004b**: Live console summary
+## Phase 1: Critical Fixes
+- [ ] **Step-1**: Fix raw key leak in Cipher.init
+- [ ] **Step-2**: Fix pyproject.toml package data
+- [ ] **Step-3**: Fix config validation, hex padding, NaN sort, and bool-as-int
+- [ ] **Step-4**: Fix path traversal in serve-dist.mjs
+- [ ] **Step-5**: Fix thread-safe session teardown
+- [ ] **Step-6**: Fix CSP and GCMParameterSpec handling
 
-## Phase 2: Crypto Hooks
-- [x] **T-005**: Crypto hook — Cipher & docs/EVENT_SCHEMA.md
-- [x] **T-006**: Crypto hooks — Mac, MessageDigest, KeyGenerator
-- [x] **T-007**: Config-driven hook toggling end-to-end
-- [x] **T-008**: (Stretch) Native crypto hooks via JNI
+## Phase 2: Hook Coverage Expansion
+- [ ] **Step-7**: Add Android Keystore provider observation hooks
+- [ ] **Step-8**: Add Key Derivation Function (KDF) hooks
+- [ ] **Step-9**: Add asymmetric Signature hooks
+- [ ] **Step-10**: Add BoringSSL AEAD native hooks
+- [ ] **Step-11**: Add ClassLoader enumeration for packed/dynamic apps
+- [ ] **Step-12**: Add modern root/emulator indicators
+- [ ] **Step-13**: Configurable stack trace collection and in-script batching
+- [ ] **Step-14**: Lazy native module hooking via dlopen watch
 
-## Phase 3: Anti-Tamper Detection Hooks
-- [x] **T-009**: Anti-tamper hooks — root and debugger detection
-- [x] **T-010**: Anti-tamper hooks — SSL pinning detection
+## Phase 3: Viewer Enhancement
+- [ ] **Step-15**: Viewer — O(1) event lookup and stack trace search
+- [ ] **Step-16**: Viewer — Copy as Base64 and format options
+- [ ] **Step-17**: Viewer — Fix accessibility issues
+- [ ] **Step-18**: Viewer — Fix CSP, DropZone validation, and selected event desync
 
-## Phase 4: Reporting & Polish
-- [x] **T-011**: Report generator
-- [x] **T-012**: Documentation and demo
+## Phase 4: Quality & Performance
+- [ ] **Step-19**: OWASP MASVS mapping in reports
+- [ ] **Step-20**: Deduplicate CLI commands and single version source
+- [ ] **Step-21**: Replace silent exception swallowing with logging
+- [ ] **Step-22**: Add functional E2E Playwright tests
+- [ ] **Step-23**: Buffered disk writes in logger
 
-## Phase 5: Web Log Viewer (Post-MVP)
-- [x] **U-001**: Scaffold viewer
-- [x] **U-002**: Tokens + base components
-- [x] **U-003**: Schema + fixtures
-- [x] **U-004**: Worker parser
-- [x] **U-005**: Load screen
-- [x] **U-006**: Store + stats
-- [x] **U-007**: Overview screen
-- [x] **U-008**: Virtualized timeline
-- [x] **U-009**: Filters and search
-- [x] **U-010**: Event detail pane
-- [x] **U-011**: Keyboard and accessibility pass, plus E2E
-- [x] **U-012**: Security hardening and performance budget
-- [x] **U-013**: Real-session swap, CI job and docs
-- [x] **U-014**: (Stretch) Public demo on GitHub Pages
+## Phase 5: CV Polish & Finalization
+- [ ] **Step-24**: Demo recording and README update
+- [ ] **Step-25**: Update improve-plan.md, EVENT_SCHEMA.md, and STATE.md
