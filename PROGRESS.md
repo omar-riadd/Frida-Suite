@@ -1,7 +1,7 @@
 # Improvement Plan Progress (improve-plan.md)
 
 ## Phase 1: Critical Fixes
-- [ ] **Step-1**: Fix raw key leak in Cipher.init
+- [x] **Step-1**: Fix raw key leak in Cipher.init
 - [ ] **Step-2**: Fix pyproject.toml package data
 - [ ] **Step-3**: Fix config validation, hex padding, NaN sort, and bool-as-int
 - [ ] **Step-4**: Fix path traversal in serve-dist.mjs

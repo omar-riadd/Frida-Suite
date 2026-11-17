@@ -385,3 +385,129 @@ def test_crypto_native_runtime_in_node():
     assert out["absentNote"]["hook"] == "session.note"
     assert out["absentNote"]["args"]["code"] == "native_crypto_absent"
 
+
+def test_crypto_key_logging_raw_vs_redacted():
+    """Verify that Cipher.init, Mac.init, and KeyGenerator redact key_hex unless log_raw_keys is true."""
+    node_script = """
+    var fs = require("fs");
+    var scriptCode = fs.readFileSync("hooks/crypto.js", "utf8");
+
+    function execute(logRawKeys) {
+        var sentMessages = [];
+        var send = function(msg) { sentMessages.push(msg); };
+
+        var FakeCipher = {
+            getInstance: { overloads: [] },
+            init: { overloads: [{ implementation: null }] },
+            update: { overloads: [] },
+            doFinal: { overloads: [] }
+        };
+        var FakeMac = {
+            getInstance: { overloads: [] },
+            init: { overloads: [{ implementation: null }] },
+            update: { overloads: [] },
+            doFinal: { overloads: [] }
+        };
+        var FakeKeyGen = {
+            getInstance: { overloads: [] },
+            generateKey: { overloads: [{ implementation: null }] }
+        };
+
+        var Java = {
+            available: true,
+            perform: function(fn) { fn(); },
+            use: function(name) {
+                if (name === "javax.crypto.Cipher") return FakeCipher;
+                if (name === "javax.crypto.Mac") return FakeMac;
+                if (name === "javax.crypto.KeyGenerator") return FakeKeyGen;
+                if (name === "java.security.MessageDigest") return { getInstance: { overloads: [] }, digest: { overloads: [] }, update: { overloads: [] } };
+                if (name === "java.lang.Thread") {
+                    return {
+                        currentThread: function() {
+                            return { getStackTrace: function() { return []; } };
+                        }
+                    };
+                }
+                return { overloads: [] };
+            },
+            cast: function() {}
+        };
+
+        var CONFIG = {
+            hooks: { crypto: { cipher: true, mac: true, digest: false, keygen: true } },
+            limits: { max_logged_bytes: 32 },
+            security: { log_raw_keys: logRawKeys }
+        };
+
+        eval(scriptCode);
+
+        // Test Cipher.init
+        var fakeKey = {
+            getAlgorithm: function() { return "AES"; },
+            getEncoded: function() { return [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]; }
+        };
+        var cipherInstance = {
+            init: function() {},
+            getAlgorithm: function() { return "AES/CBC/PKCS5Padding"; },
+            getIV: function() { return null; }
+        };
+        FakeCipher.init.overloads[0].implementation.call(cipherInstance, 1, fakeKey);
+
+        // Test Mac.init
+        var macInstance = {
+            init: function() {},
+            getAlgorithm: function() { return "HmacSHA256"; }
+        };
+        FakeMac.init.overloads[0].implementation.call(macInstance, fakeKey);
+
+        // Test KeyGenerator.generateKey
+        var keygenInstance = {
+            generateKey: function() { return fakeKey; },
+            getAlgorithm: function() { return "AES"; }
+        };
+        FakeKeyGen.generateKey.overloads[0].implementation.call(keygenInstance);
+
+        return sentMessages;
+    }
+
+    var redactedMessages = execute(false);
+    var rawMessages = execute(true);
+
+    console.log(JSON.stringify({
+        redacted: redactedMessages,
+        raw: rawMessages
+    }));
+    """
+
+    res = subprocess.run(["node", "-e", node_script], capture_output=True, text=True, check=True)
+    out = json.loads(res.stdout)
+
+    redacted = out["redacted"]
+    assert len(redacted) == 3
+    # Cipher.init
+    assert redacted[0]["hook"] == "crypto.cipher_init"
+    assert redacted[0]["args"]["key_hex"] == "[redacted]"
+    assert redacted[0]["args"]["key_length"] == 16
+    # Mac.init
+    assert redacted[1]["hook"] == "crypto.mac_init"
+    assert redacted[1]["args"]["key_hex"] == "[redacted]"
+    assert redacted[1]["args"]["key_length"] == 16
+    # KeyGenerator.generateKey
+    assert redacted[2]["hook"] == "crypto.keygen_generatekey"
+    assert redacted[2]["args"]["key_hex"] == "[redacted]"
+
+    raw = out["raw"]
+    assert len(raw) == 3
+    # Cipher.init
+    assert raw[0]["hook"] == "crypto.cipher_init"
+    assert raw[0]["args"]["key_hex"] == "0102030405060708090a0b0c0d0e0f10"
+    assert raw[0]["args"]["key_length"] == 16
+    # Mac.init
+    assert raw[1]["hook"] == "crypto.mac_init"
+    assert raw[1]["args"]["key_hex"] == "0102030405060708090a0b0c0d0e0f10"
+    assert raw[1]["args"]["key_length"] == 16
+    # KeyGenerator.generateKey
+    assert raw[2]["hook"] == "crypto.keygen_generatekey"
+    assert raw[2]["args"]["key_hex"] == "0102030405060708090a0b0c0d0e0f10"
+
+

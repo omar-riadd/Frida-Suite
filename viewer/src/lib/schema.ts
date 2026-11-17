@@ -63,6 +63,7 @@ export const CipherInitArgsSchema = z.object({
   opmode: z.enum(['ENCRYPT', 'DECRYPT', 'WRAP', 'UNWRAP']),
   key_algorithm: z.string().optional(),
   key_hex: z.string().optional(),
+  key_length: z.number().int().optional(),
   iv_hex: z.string().optional(),
 });
 
@@ -89,6 +90,7 @@ export const MacGetInstanceArgsSchema = z.object({
 export const MacInitArgsSchema = z.object({
   algorithm: z.string().optional(),
   key_hex: z.string().optional(),
+  key_length: z.number().int().optional(),
 });
 
 export const MacDoFinalArgsSchema = z.object({

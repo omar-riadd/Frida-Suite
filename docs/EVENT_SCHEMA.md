@@ -67,7 +67,7 @@ Every line written to the session `.jsonl` file is a valid JSON object matching 
 | Hook | Method Intercepted | Arguments (`args`) |
 |---|---|---|
 | `crypto.cipher_getinstance` | `Cipher.getInstance` | `transformation` (string, e.g. `"AES/CBC/PKCS5Padding"`) |
-| `crypto.cipher_init` | `Cipher.init` | `transformation` (string, optional)<br>`opmode` (`"ENCRYPT"` \| `"DECRYPT"` \| `"WRAP"` \| `"UNWRAP"`)<br>`key_algorithm` (string, optional)<br>`key_hex` (string, optional, hex-encoded key if SecretKeySpec)<br>`iv_hex` (string, optional, hex-encoded IV if IvParameterSpec) |
+| `crypto.cipher_init` | `Cipher.init` | `transformation` (string, optional)<br>`opmode` (`"ENCRYPT"` \| `"DECRYPT"` \| `"WRAP"` \| `"UNWRAP"`)<br>`key_algorithm` (string, optional)<br>`key_hex` (string, optional, hex-encoded key if SecretKeySpec, or `"[redacted]"` when `security.log_raw_keys: false`)<br>`key_length` (int, optional, byte length of key)<br>`iv_hex` (string, optional, hex-encoded IV if IvParameterSpec) |
 | `crypto.cipher_update` | `Cipher.update` | `transformation` (string, optional)<br>`input_len` (int)<br>`output_len` (int, optional)<br>`input_hex` (string, optional, preview)<br>`output_hex` (string, optional, preview) |
 | `crypto.cipher_dofinal` | `Cipher.doFinal` | `transformation` (string, optional)<br>`input_len` (int)<br>`output_len` (int)<br>`input_hex` (string, optional, preview)<br>`output_hex` (string, optional, preview) |
 
@@ -75,7 +75,7 @@ Every line written to the session `.jsonl` file is a valid JSON object matching 
 | Hook | Method Intercepted | Arguments (`args`) |
 |---|---|---|
 | `crypto.mac_getinstance` | `Mac.getInstance` | `algorithm` (string) |
-| `crypto.mac_init` | `Mac.init` | `algorithm` (string, optional)<br>`key_hex` (string, optional) |
+| `crypto.mac_init` | `Mac.init` | `algorithm` (string, optional)<br>`key_hex` (string, optional, hex-encoded key or `"[redacted]"` when `security.log_raw_keys: false`)<br>`key_length` (int, optional, byte length of key) |
 | `crypto.mac_dofinal` | `Mac.doFinal` | `algorithm` (string, optional)<br>`input_len` (int, optional)<br>`output_hex` (string) |
 
 ### `java.security.MessageDigest` (T-006)
@@ -88,7 +88,7 @@ Every line written to the session `.jsonl` file is a valid JSON object matching 
 | Hook | Method Intercepted | Arguments (`args`) |
 |---|---|---|
 | `crypto.keygen_getinstance` | `KeyGenerator.getInstance` | `algorithm` (string) |
-| `crypto.keygen_generatekey` | `KeyGenerator.generateKey` | `algorithm` (string)<br>`key_size` (int, key size in bits)<br>`key_hex` (string, optional, only when `security.log_raw_keys: true`) |
+| `crypto.keygen_generatekey` | `KeyGenerator.generateKey` | `algorithm` (string)<br>`key_size` (int, key size in bits)<br>`key_hex` (string, optional, hex-encoded key or `"[redacted]"` when `security.log_raw_keys: false`) |
 
 ### Native Crypto (T-008 Stretch)
 | Hook | Method Intercepted | Arguments (`args`) |

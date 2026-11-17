@@ -122,6 +122,7 @@
                         transformation: null,
                         key_algorithm: null,
                         key_hex: null,
+                        key_length: null,
                         iv_hex: null
                     };
 
@@ -140,7 +141,12 @@
                             if (keyObj.getEncoded) {
                                 var encoded = keyObj.getEncoded();
                                 if (encoded) {
-                                    details.key_hex = bytesToHex(encoded, maxLoggedBytes);
+                                    details.key_length = encoded.length;
+                                    if (shouldLogRawKeys()) {
+                                        details.key_hex = bytesToHex(encoded, maxLoggedBytes);
+                                    } else {
+                                        details.key_hex = "[redacted]";
+                                    }
                                 }
                             }
                         } catch (e) {}
@@ -321,11 +327,17 @@
                             var algorithm = null;
                             try { algorithm = this.getAlgorithm(); } catch (e) {}
                             var keyHex = null;
+                            var keyLength = null;
                             if (arguments.length > 0 && arguments[0] !== null) {
                                 try {
                                     var encoded = arguments[0].getEncoded();
                                     if (encoded) {
-                                        keyHex = bytesToHex(encoded, maxLoggedBytes);
+                                        keyLength = encoded.length;
+                                        if (shouldLogRawKeys()) {
+                                            keyHex = bytesToHex(encoded, maxLoggedBytes);
+                                        } else {
+                                            keyHex = "[redacted]";
+                                        }
                                     }
                                 } catch (e) {}
                             }
@@ -337,7 +349,8 @@
                                 method: "init",
                                 args: {
                                     algorithm: algorithm,
-                                    key_hex: keyHex
+                                    key_hex: keyHex,
+                                    key_length: keyLength
                                 },
                                 stack_trace: getStackTrace()
                             });
@@ -488,6 +501,8 @@
                                         keySize = enc.length * 8;
                                         if (shouldLogRawKeys()) {
                                             keyHex = bytesToHex(enc, maxLoggedBytes);
+                                        } else {
+                                            keyHex = "[redacted]";
                                         }
                                     }
                                 }
