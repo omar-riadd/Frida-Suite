@@ -233,16 +233,14 @@ def test_antitamper_runtime_in_node():
       available: true,
       perform: function(cb) { cb(); },
       use: function(cls) {
-        if (cls === "java.lang.Runtime") {
-          var execOverload = {
-            apply: function(thiz, args) { return "MockProcess"; }
+        if (cls === "java.lang.ProcessBuilder") {
+          var mockPb = {
+            start: function() { return "MockProcess"; }
           };
-          Object.defineProperty(execOverload, "implementation", {
+          Object.defineProperty(mockPb.start, "implementation", {
             set: function(fn) { runtimeExecImpl = fn; }
           });
-          return {
-            exec: { overloads: [execOverload] }
-          };
+          return mockPb;
         }
         if (cls === "android.os.Debug") {
           var mockDebug = {
@@ -302,11 +300,29 @@ def test_antitamper_runtime_in_node():
     // Test 2d: libc fopen() on null (missing) root path
     fakeLibcCall("fopen", "/data/local/su", { isNull: function() { return true; } });
 
-    // Test 3: Runtime.exec on "su"
-    runtimeExecImpl.call({}, ["su"]);
+    // Test 3: ProcessBuilder on "su"
+    var dummyPb = {
+      start: function() { return "MockProcess"; },
+      command: function() {
+        return {
+          size: function() { return 1; },
+          get: function(i) { return "su"; }
+        };
+      }
+    };
+    runtimeExecImpl.call(dummyPb);
 
-    // Test 4: Runtime.exec on normal command
-    runtimeExecImpl.call({}, ["ls", "-la"]);
+    // Test 4: ProcessBuilder on normal command
+    var dummyNormalPb = {
+      start: function() { return "MockProcess"; },
+      command: function() {
+        return {
+          size: function() { return 2; },
+          get: function(i) { return ["ls", "-la"][i]; }
+        };
+      }
+    };
+    runtimeExecImpl.call(dummyNormalPb);
 
     // Test 5: Debug.isDebuggerConnected
     debugConnectedImpl.call({});
@@ -351,6 +367,8 @@ def test_antitamper_runtime_in_node():
     assert root_events[3]["args"]["path"] == "/data/local/su"
     assert root_events[3]["args"]["returned"] is False
     assert root_events[3]["method"] == "fopen"
+    assert root_events[4]["class"] == "java.lang.ProcessBuilder"
+    assert root_events[4]["method"] == "start"
     assert root_events[4]["args"]["technique"] == "exec"
     assert root_events[4]["args"]["command"] == "su"
 
@@ -383,12 +401,12 @@ def test_antitamper_toggling_in_node():
       available: true,
       perform: function(cb) { cb(); },
       use: function(cls) {
-        if (cls === "java.lang.Runtime") {
-          var execOverload = {};
-          Object.defineProperty(execOverload, "implementation", {
+        if (cls === "java.lang.ProcessBuilder") {
+          var mockPb = { start: function() {} };
+          Object.defineProperty(mockPb.start, "implementation", {
             set: function() { runtimeExecHooked = true; }
           });
-          return { exec: { overloads: [execOverload] } };
+          return mockPb;
         }
         return { overloads: [] };
       }
@@ -424,7 +442,7 @@ def test_antitamper_toggling_in_node():
 
     res = subprocess.run(["node", "-e", node_script], capture_output=True, text=True, check=True)
     out = json.loads(res.stdout)
-    # Case 1: native hooks attached (> 0), Runtime.exec NOT hooked
+    # Case 1: native hooks attached (> 0), ProcessBuilder.start NOT hooked
     assert out["case1"]["nativeAttached"] > 0
     assert out["case1"]["runtimeExecHooked"] is False
     # Case 2: root disabled completely, 0 native hooks attached

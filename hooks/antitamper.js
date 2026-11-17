@@ -187,65 +187,65 @@
                 });
             })();
 
-            // 1.2 java.lang.Runtime.exec
+            // 1.2 Process execution check (ProcessBuilder.start)
+            // Hooking java.lang.ProcessBuilder.start instead of Runtime.exec:
+            // All Runtime.exec overloads in Android delegate directly to ProcessBuilder.start(),
+            // which has a single method signature without overload recursion, preventing the
+            // ART JNI trampoline DexCache crash on x86 emulators.
             if (rootExecEnabled) {
                 try {
-                    var RuntimeClass = Java.use("java.lang.Runtime");
+                    var ProcessBuilderClass = Java.use("java.lang.ProcessBuilder");
                     var ROOT_CMDS = ["su", "which", "busybox", "mount", "getprop ro.build.tags"];
-                    var execOverloads = RuntimeClass.exec.overloads;
 
-                    for (var j = 0; j < execOverloads.length; j++) {
-                        (function (origExec) {
-                            origExec.implementation = function () {
-                                var cmdStr = "";
-                                if (arguments.length > 0) {
-                                    var arg0 = arguments[0];
-                                    if (typeof arg0 === "string") {
-                                        cmdStr = arg0;
-                                    } else if (arg0 && arg0.length !== undefined) {
-                                        var parts = [];
-                                        for (var a = 0; a < arg0.length; a++) {
-                                            parts.push(arg0[a]);
-                                        }
-                                        cmdStr = parts.join(" ");
-                                    } else if (arg0) {
-                                        cmdStr = arg0.toString();
-                                    }
+                    ProcessBuilderClass.start.implementation = function () {
+                        var cmdStr = "";
+                        try {
+                            var cmdList = this.command();
+                            if (cmdList) {
+                                var size = cmdList.size();
+                                var parts = [];
+                                for (var i = 0; i < size; i++) {
+                                    parts.push(String(cmdList.get(i)));
                                 }
+                                cmdStr = parts.join(" ");
+                            }
+                        } catch (e) {
+                            try {
+                                cmdStr = String(this.command());
+                            } catch (e2) {}
+                        }
 
-                                var ret = origExec.apply(this, arguments);
+                        var ret = this.start();
 
-                                try {
-                                    var lowerCmd = cmdStr.toLowerCase();
-                                    var isRootExec = false;
-                                    for (var c = 0; c < ROOT_CMDS.length; c++) {
-                                        if (lowerCmd.indexOf(ROOT_CMDS[c]) !== -1) {
-                                            isRootExec = true;
-                                            break;
-                                        }
-                                    }
+                        try {
+                            var lowerCmd = cmdStr.toLowerCase();
+                            var isRootExec = false;
+                            for (var c = 0; c < ROOT_CMDS.length; c++) {
+                                if (lowerCmd.indexOf(ROOT_CMDS[c]) !== -1) {
+                                    isRootExec = true;
+                                    break;
+                                }
+                            }
 
-                                    if (isRootExec) {
-                                        send({
-                                            schema_version: 1,
-                                            timestamp: new Date().toISOString(),
-                                            hook: "tamper.root_check",
-                                            class: "java.lang.Runtime",
-                                            method: "exec",
-                                            args: {
-                                                technique: "exec",
-                                                command: cmdStr,
-                                                returned: "Process"
-                                            },
-                                            result_summary: "executed: " + cmdStr
-                                        });
-                                    }
-                                } catch (e) {}
+                            if (isRootExec) {
+                                send({
+                                    schema_version: 1,
+                                    timestamp: new Date().toISOString(),
+                                    hook: "tamper.root_check",
+                                    class: "java.lang.ProcessBuilder",
+                                    method: "start",
+                                    args: {
+                                        technique: "exec",
+                                        command: cmdStr,
+                                        returned: "Process"
+                                    },
+                                    result_summary: "executed: " + cmdStr
+                                });
+                            }
+                        } catch (e) {}
 
-                                return ret;
-                            };
-                        })(execOverloads[j]);
-                    }
+                        return ret;
+                    };
                 } catch (err) {}
             }
         }
