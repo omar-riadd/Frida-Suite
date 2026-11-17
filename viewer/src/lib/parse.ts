@@ -90,14 +90,14 @@ export interface SortEventsResult {
 export function sortEvents(events: ParsedEvent[]): SortEventsResult {
   const timestampErrors: ParseError[] = [];
 
-  const items = events.map((event) => {
+  const items = events.map((event, index) => {
     const time = Date.parse(event.timestamp);
     if (Number.isNaN(time)) {
       timestampErrors.push({
         line: event.id,
         reason: `Unparseable timestamp: "${event.timestamp}"`,
       });
-      return { event, time: Number.POSITIVE_INFINITY };
+      return { event, time: Number.MAX_SAFE_INTEGER - (events.length - index) };
     }
     return { event, time };
   });

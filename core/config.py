@@ -145,7 +145,7 @@ def validate_config_data(data: Any) -> None:
         for k in ("max_events_per_hook", "max_logged_bytes"):
             if k in limits_data:
                 val = limits_data[k]
-                if not isinstance(val, int) or val <= 0:
+                if not isinstance(val, int) or isinstance(val, bool) or val <= 0:
                     raise ConfigError(f"'{k}' must be a positive integer, got {val!r}.")
 
     # Validate security

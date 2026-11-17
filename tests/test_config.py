@@ -117,6 +117,20 @@ def test_invalid_limits_raises_config_error(tmp_path: Path):
     assert "'max_events_per_hook' must be a positive integer" in str(exc_info.value)
 
 
+def test_boolean_limits_raises_config_error(tmp_path: Path):
+    bad_yaml = tmp_path / "bool_limits.yaml"
+    bad_yaml.write_text("limits:\n  max_events_per_hook: true")
+    with pytest.raises(ConfigError) as exc_info:
+        load_config(bad_yaml)
+    assert "'max_events_per_hook' must be a positive integer" in str(exc_info.value)
+
+    bad_yaml2 = tmp_path / "bool_limits2.yaml"
+    bad_yaml2.write_text("limits:\n  max_logged_bytes: false")
+    with pytest.raises(ConfigError) as exc_info:
+        load_config(bad_yaml2)
+    assert "'max_logged_bytes' must be a positive integer" in str(exc_info.value)
+
+
 def test_invalid_security_setting_raises_config_error(tmp_path: Path):
     bad_yaml = tmp_path / "bad_sec.yaml"
     bad_yaml.write_text("security:\n  unknown_opt: true")

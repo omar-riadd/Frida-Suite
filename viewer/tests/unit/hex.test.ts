@@ -42,12 +42,18 @@ describe('formatHexDump', () => {
     expect(dump.lines[2].hexBytes).toHaveLength(2);
   });
 
-  it('handles odd-length hex strings by padding trailing nibble', () => {
-    const hex = 'abc'; // 3 chars -> padded to 'abc0'
+  it('handles odd-length hex strings by padding leading nibble', () => {
+    const hex = 'abc'; // 3 chars -> padded to '0abc'
     const dump = formatHexDump(hex);
 
     expect(dump.byteCount).toBe(2);
-    expect(dump.lines[0].hexBytes).toEqual(['ab', 'c0']);
+    expect(dump.lines[0].hexBytes).toEqual(['0a', 'bc']);
+  });
+
+  it('prepends 0 to single nibble hex input', () => {
+    const dump = formatHexDump('f');
+    expect(dump.byteCount).toBe(1);
+    expect(dump.lines[0].hexBytes).toEqual(['0f']);
   });
 
   it('strips delimiters, 0x prefixes, spaces, and colons', () => {

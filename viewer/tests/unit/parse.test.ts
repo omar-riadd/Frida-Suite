@@ -191,6 +191,43 @@ describe('sortEvents()', () => {
     expect(sortedEvents[0].id).toBe(11);
     expect(sortedEvents[1].id).toBe(10);
   });
+
+  it('preserves stable original order when multiple events have unparseable timestamps', () => {
+    const events: ParsedEvent[] = [
+      {
+        id: 1,
+        timestamp: 'bad_timestamp_1',
+        session_id: 's1',
+        hook: 'hook.bad1',
+        args: {},
+      },
+      {
+        id: 2,
+        timestamp: '2026-11-02T10:15:00.000+00:00',
+        session_id: 's1',
+        hook: 'hook.good',
+        args: {},
+      },
+      {
+        id: 3,
+        timestamp: 'bad_timestamp_2',
+        session_id: 's1',
+        hook: 'hook.bad2',
+        args: {},
+      },
+      {
+        id: 4,
+        timestamp: 'bad_timestamp_3',
+        session_id: 's1',
+        hook: 'hook.bad3',
+        args: {},
+      },
+    ];
+
+    const { sortedEvents, timestampErrors } = sortEvents(events);
+    expect(timestampErrors).toHaveLength(3);
+    expect(sortedEvents.map((e) => e.id)).toEqual([2, 1, 3, 4]);
+  });
 });
 
 describe('checkFatal()', () => {

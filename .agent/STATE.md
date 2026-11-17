@@ -9,17 +9,17 @@ improve-plan.md | Current phase: Phase 1 (Critical Fixes, Steps 1-6)
 ## Done
 - MVP T-001..T-012 & U-001..U-014 fully verified | e7bd304..848e1fd
 - Step-1: Fix raw key leak in Cipher.init | ebaff66
-- Step-2: Fix pyproject.toml package data | in current commit
+- Step-2: Fix pyproject.toml package data | 43b319f
+- Step-3: Fix config validation, hex padding, NaN sort, and bool-as-int | edbad42
 
 ## In progress
-- None (Step-2 completed)
+- None (Step-3 completed)
 
 ## Next (in order)
-1. Step-3: Fix config validation, hex padding, NaN sort, and bool-as-int
-2. Step-4: Fix path traversal in serve-dist.mjs
-3. Step-5: Fix thread-safe session teardown
-4. Step-6: Fix CSP and GCMParameterSpec handling
-5. Step-7: Add Android Keystore provider observation hooks
+1. Step-4: Fix path traversal in serve-dist.mjs
+2. Step-5: Fix thread-safe session teardown
+3. Step-6: Fix CSP and GCMParameterSpec handling
+4. Step-7: Add Android Keystore provider observation hooks
 
 ## Decisions made (and why)
 - Native libc hooks for root file checks: Hooking `File.exists` caused fatal ART SIGSEGV in dexloading. Intercept libc entrypoints instead.
@@ -33,8 +33,8 @@ improve-plan.md | Current phase: Phase 1 (Critical Fixes, Steps 1-6)
 - BoringSSL AEAD symbol availability on x86 AVD UNVERIFIED until tested.
 
 ## How to run / test
-- Backend tests: `.venv/bin/pytest -q` (80 passed in 0.88s)
-- Viewer tests/build: `cd viewer && npm run lint && npm run typecheck && npm run test -- --run && npm run build` (136 passed)
+- Backend tests: `.venv/bin/pytest -q` (81 passed in 0.42s)
+- Viewer tests/build: `cd viewer && npm run lint && npm run typecheck && npm run test -- --run && npm run build` (138 passed)
 - Live AVD attach: `source .venv/bin/activate && frida-suite attach com.android.insecurebankv2`
 
 ## Key files
@@ -48,5 +48,5 @@ improve-plan.md | Current phase: Phase 1 (Critical Fixes, Steps 1-6)
 
 ## Git
 - Branch: main
-- Last commit: ebaff66 fix(Step-1): redact raw key material in Cipher.init and Mac.init unless log_raw_keys is true
+- Last commit: edbad42 fix(Step-3): fix config bool validation, hex prepending, and stable NaN timestamp sort
 - Working tree: clean

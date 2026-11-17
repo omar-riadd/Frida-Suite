@@ -36,9 +36,9 @@ export function formatHexDump(rawHex: string, bytesPerLine = 16): HexDump {
   // Sanitize non-hex characters: replace invalid chars with '0'
   clean = clean.replace(/[^0-9a-fA-F]/g, '0');
 
-  // Handle odd-length hex strings by padding with a trailing '0'
+  // Handle odd-length hex strings by padding with a leading '0'
   if (clean.length % 2 !== 0) {
-    clean += '0';
+    clean = '0' + clean;
   }
 
   const bytes: number[] = [];
