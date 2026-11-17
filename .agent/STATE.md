@@ -52,5 +52,5 @@ improve-plan.md | Current phase: Phase 1 (Critical Fixes, Steps 1-6)
 
 ## Git
 - Branch: main
-- Last commit: ffcc56a fix(Step-4): fix path traversal in serve-dist.mjs
+- Last commit: dc8db06 chore: include sessions, fixtures, and distribution assets in repository
 - Working tree: clean
