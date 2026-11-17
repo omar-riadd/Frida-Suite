@@ -1,0 +1,2 @@
+[console_scripts]
+frida-suite = cli.main:cli

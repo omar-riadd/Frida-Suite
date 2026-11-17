@@ -1,0 +1,19 @@
+hooks:
+  crypto:
+    cipher: true
+    mac: true
+    digest: true
+    keygen: true
+    native: true
+  antitamper:
+    root: false
+    debugger: true
+    emulator: true
+    ssl_pinning: false
+
+limits:
+  max_events_per_hook: 500
+  max_logged_bytes: 512
+
+security:
+  log_raw_keys: false
