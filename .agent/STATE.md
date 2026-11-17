@@ -1,4 +1,4 @@
-# Project State (updated: 2026-11-17 02:56:00 +02:00)
+# Project State (updated: 2026-11-17 03:15:00 +02:00)
 
 ## Goal
 Authorized Android penetration testing toolkit (`frida-suite`) to automate runtime crypto API inspection and anti-tamper detection, paired with a local static web log viewer. Python 3.14/3.11+, Frida 17.21.0, Kali Linux.
@@ -49,5 +49,5 @@ ui-plan.md & plan.md | Current phase: Complete (MVP T-001..T-012 & U-001..U-014 
 
 ## Git
 - Branch: main
-- Last commit: ab65e82 docs: update project state
+- Last commit: cbba706 docs: update project state
 - Working tree: clean
