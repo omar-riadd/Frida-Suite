@@ -1,6 +1,8 @@
 """JSONL Logger for frida-suite sessions."""
 
 import json
+import threading
+import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -22,8 +24,19 @@ def normalize_timestamp(ts: Optional[str]) -> str:
     return ts
 
 
+# Flush to disk at least this often (seconds) or every N records, whichever comes first.
+# Per-line flushing blocked Frida's message thread on hot hooks; this keeps the log
+# near-real-time for `tail -f` while cutting syscalls by ~2 orders of magnitude.
+FLUSH_INTERVAL_S = 0.5
+FLUSH_EVERY_N = 64
+
+
 class JSONLLogger:
-    """Manages streaming structured JSONL events to disk."""
+    """Manages streaming structured JSONL events to disk.
+
+    Thread-safe: Frida delivers script messages on its own thread while the main
+    thread may be finalizing the session, so every write and the close share a lock.
+    """
 
     def __init__(
         self,
@@ -40,6 +53,9 @@ class JSONLLogger:
         self._suppressed_hooks: Set[str] = set()
         self.events_written: int = 0
         self.is_closed: bool = False
+        self._lock = threading.RLock()
+        self._pending: int = 0
+        self._last_flush: float = time.monotonic()
 
     def truncate_value(self, path: str, val: Any, truncated_list: List[str]) -> Any:
         """Truncate strings/buffers exceeding limit and track field path."""
@@ -65,6 +81,10 @@ class JSONLLogger:
 
     def log_event(self, event: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         """Append an event to the JSONL log, enforcing rate limits and truncation."""
+        with self._lock:
+            return self._log_event_locked(event)
+
+    def _log_event_locked(self, event: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         if self.is_closed:
             return None
 
@@ -91,6 +111,10 @@ class JSONLLogger:
 
     def _write_line(self, event: Dict[str, Any]) -> Dict[str, Any]:
         """Write single formatted JSON line."""
+        with self._lock:
+            return self._write_line_locked(event)
+
+    def _write_line_locked(self, event: Dict[str, Any]) -> Dict[str, Any]:
         record: Dict[str, Any] = {
             "schema_version": 1,
             "timestamp": normalize_timestamp(event.get("timestamp")),
@@ -120,7 +144,13 @@ class JSONLLogger:
             self.filepath.parent.mkdir(parents=True, exist_ok=True)
             self._file = open(self.filepath, "a", encoding="utf-8")
         self._file.write(line + "\n")
-        self._file.flush()
+        self._pending += 1
+        now = time.monotonic()
+        is_lifecycle = record["hook"].startswith("session.")
+        if is_lifecycle or self._pending >= FLUSH_EVERY_N or now - self._last_flush >= FLUSH_INTERVAL_S:
+            self._file.flush()
+            self._pending = 0
+            self._last_flush = now
 
         if not record["hook"].startswith("session."):
             self.events_written += 1
@@ -161,12 +191,18 @@ class JSONLLogger:
             "reason": reason,
             "events_written": self.events_written,
         }
-        record = self._write_line({"hook": "session.end", "args": args})
-        self.close()
-        return record
+        with self._lock:
+            args["events_written"] = self.events_written
+            record = self._write_line({"hook": "session.end", "args": args})
+            self.close()
+            return record
 
     def close(self) -> None:
         """Close log file safely."""
+        with self._lock:
+            self._close_locked()
+
+    def _close_locked(self) -> None:
         if not self.is_closed:
             try:
                 if self._file is not None:
