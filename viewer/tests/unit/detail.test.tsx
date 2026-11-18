@@ -129,6 +129,64 @@ describe('HexView component', () => {
     expect(localStorage.getItem('viewer:hex_show_ascii')).toBe('true');
   });
 
+  it('copies the bytes as standard Base64', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+
+    render(<HexView rawHex="48656c6c6f" title="data_hex" />);
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /copy base64/i }));
+    });
+    expect(writeText).toHaveBeenCalledWith('SGVsbG8=');
+  });
+
+  it('downloads the raw bytes as <title>.bin via an in-memory blob URL', async () => {
+    const originalCreate = URL.createObjectURL;
+    const originalRevoke = URL.revokeObjectURL;
+    let captured: Blob | null = null;
+    URL.createObjectURL = vi.fn((b: Blob) => {
+      captured = b;
+      return 'blob:mock';
+    }) as typeof URL.createObjectURL;
+    URL.revokeObjectURL = vi.fn();
+    const clickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(function (this: HTMLAnchorElement) {
+        expect(this.download).toBe('key_hex.bin');
+        expect(this.href).toBe('blob:mock');
+      });
+
+    try {
+      render(<HexView rawHex="000102ff" title="key_hex" />);
+      fireEvent.click(screen.getByRole('button', { name: /download \.bin/i }));
+
+      expect(clickSpy).toHaveBeenCalledTimes(1);
+      expect(captured).not.toBeNull();
+      const buf = await new Promise<ArrayBuffer>((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as ArrayBuffer);
+        reader.readAsArrayBuffer(captured!);
+      });
+      expect(Array.from(new Uint8Array(buf))).toEqual([0x00, 0x01, 0x02, 0xff]);
+
+      // The blob URL is revoked right after the download starts
+      await new Promise((r) => setTimeout(r, 0));
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:mock');
+    } finally {
+      clickSpy.mockRestore();
+      URL.createObjectURL = originalCreate;
+      URL.revokeObjectURL = originalRevoke;
+    }
+  });
+
+  it('disables Download .bin for an empty buffer', () => {
+    render(<HexView rawHex="" title="iv_hex" />);
+    expect(
+      (screen.getByRole('button', { name: /download \.bin/i }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+  });
+
   it('renders truncation marker when isTruncated is true', () => {
     render(<HexView rawHex="01020304" isTruncated={true} limit={512} />);
     expect(screen.getByText(/⚠ truncated at 512 bytes/i)).toBeTruthy();

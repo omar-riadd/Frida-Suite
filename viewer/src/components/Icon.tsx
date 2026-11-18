@@ -9,6 +9,7 @@ export type IconName =
   | 'chevron'
   | 'search'
   | 'lock'
+  | 'download'
 
 export interface IconProps extends SVGProps<SVGSVGElement> {
   name: IconName
@@ -92,6 +93,14 @@ export const Icon: FC<IconProps> = ({
         <svg {...commonProps} data-testid="icon-lock">
           <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
           <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+        </svg>
+      )
+    case 'download':
+      return (
+        <svg {...commonProps} data-testid="icon-download">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+          <polyline points="7 10 12 15 17 10" />
+          <line x1="12" y1="15" x2="12" y2="3" />
         </svg>
       )
   }
