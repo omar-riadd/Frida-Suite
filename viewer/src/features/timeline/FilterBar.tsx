@@ -64,6 +64,9 @@ export const FilterBar: FC = () => {
   const handleSearchKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Escape') {
       e.preventDefault();
+      // Escape here means "clear search" only; don't let it reach the detail pane's
+      // window-level Escape handler and close the selected event as well.
+      e.stopPropagation();
       setLocalText('');
       setFilter({ text: '' });
       searchInputRef.current?.blur();

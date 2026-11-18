@@ -328,6 +328,38 @@ describe('Timeline component', () => {
     );
   });
 
+  it('Escape in the search box clears the search without closing the detail pane', () => {
+    const { fileName, events } = loadFixture('small.jsonl');
+    const aesEvent = events.find((e) => e.hook === 'crypto.cipher_getinstance')!;
+    const initialValue: SessionStoreState = {
+      ...createInitialState(fileName, events),
+      filters: { ...DEFAULT_FILTERS, text: 'AES' },
+      selectedEventId: aesEvent.id,
+    };
+
+    render(
+      <SessionProvider initialValue={initialValue}>
+        <Timeline />
+      </SessionProvider>,
+    );
+
+    expect(screen.getByRole('region', { name: /event details/i })).toBeTruthy();
+    const input = screen.getByRole('textbox', { name: /search/i }) as HTMLInputElement;
+    input.focus();
+    fireEvent.keyDown(input, { key: 'Escape' });
+
+    expect(input.value).toBe('');
+    // Selection survives: the detail pane is still open on the same event
+    expect(screen.getByRole('region', { name: /event details/i })).toBeTruthy();
+    expect(
+      screen.getByRole('listbox', { name: /events timeline/i }).getAttribute('aria-activedescendant'),
+    ).toBe(`event-row-${aesEvent.id}`);
+
+    // Escape outside the search box still closes the pane
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(screen.queryByRole('region', { name: /event details/i })).toBeNull();
+  });
+
   it('renders fewer than 50 DOM rows for a 10,000-event session (virtualization budget)', () => {
     const syntheticEvents: ParsedEvent[] = Array.from({ length: 10000 }, (_, i) => ({
       id: i + 1,
