@@ -19,14 +19,14 @@ A lightweight, local, offline static web application for triaging and inspecting
 - **S3: Virtualized Event Timeline**:
   - High-performance DOM virtualization via `@tanstack/react-virtual` maintaining ~30 DOM rows.
   - Formatted local timestamps with UTC tooltip inspection.
-  - Search input debounced by 150 ms with `/` keyboard shortcut.
+  - Search input debounced by 150 ms with `/` keyboard shortcut; matches hook, class, method, summary, argument values and stack trace frames.
   - Category filter toggles (`crypto`, `tamper`, `session`) and hook multi-select.
 - **S4: Event Detail Pane**:
   - Structured arguments table with per-hook schema awareness and generic key/value fallback.
-  - `HexView`: 16-bytes/line layout with offsets, ASCII toggle, copy button, and truncation indicators.
+  - `HexView`: 16-bytes/line layout with offsets, ASCII toggle, Copy hex / Copy Base64, "Download .bin" (in-memory blob, no network), and truncation indicators.
   - `StackTrace`: Framework frames dimmed, app call-site automatically detected and highlighted.
   - Single-click "Copy event JSON" and hex values.
-  - Responsive layout (side-by-side on desktop, modal overlay on viewports < 1024px).
+  - Responsive layout (side-by-side on desktop, modal overlay on viewports < 1024px). The overlay traps focus, closes on `Esc` or backdrop click, and returns focus to the timeline.
 - **Accessibility & Keyboard Navigation**:
   - Full keyboard triage (`↑/↓` or `j/k` to navigate, `Enter` to view detail, `Esc` to close pane/clear search).
   - Formally audited against WCAG 2.2 AA standards with Axe-core (0 violations).
@@ -40,9 +40,10 @@ Session logs captured during authorized security testing may contain sensitive a
 1. **Zero External Requests**:
    - Built with an offline Content Security Policy (CSP):
      ```text
-     default-src 'self'; connect-src 'none'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'
+     default-src 'self'; connect-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'
      ```
    - `connect-src 'none'` guarantees the browser tab cannot send HTTP requests, telemetry, or WebSocket traffic to external servers.
+   - `style-src 'self'` has no `'unsafe-inline'`: styles ship as a same-origin `.css` file, and React's `style` prop (virtualized rows, progress bar) is applied through the CSSOM, which CSP does not restrict. The policy lives in `OFFLINE_CSP` in `vite.config.ts`.
 2. **Zero Persistence**:
    - The session log is parsed in a Web Worker and held in memory only.
    - Nothing is written to `localStorage`, `IndexedDB`, cookies, or URL query parameters.

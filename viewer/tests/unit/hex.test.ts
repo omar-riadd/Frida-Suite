@@ -1,5 +1,27 @@
 import { describe, it, expect } from 'vitest';
-import { formatHexDump } from '../../src/lib/hex';
+import { formatHexDump, hexToBytes, hexToBase64, bytesToBase64 } from '../../src/lib/hex';
+
+describe('hexToBytes / Base64', () => {
+  it('decodes hex with delimiters and 0x prefix into bytes', () => {
+    expect(Array.from(hexToBytes('0x48:65-6c 6c6f'))).toEqual([0x48, 0x65, 0x6c, 0x6c, 0x6f]);
+    expect(Array.from(hexToBytes('f'))).toEqual([0x0f]);
+    expect(hexToBytes('')).toHaveLength(0);
+  });
+
+  it('produces standard padded Base64 for known vectors', () => {
+    expect(hexToBase64('48656c6c6f')).toBe('SGVsbG8='); // "Hello"
+    expect(hexToBase64('000102ff')).toBe('AAEC/w==');
+    expect(hexToBase64('00112233445566778899aabbccddeeff')).toBe('ABEiM0RVZneImaq7zN3u/w==');
+    expect(hexToBase64('')).toBe('');
+  });
+
+  it('encodes large buffers without overflowing the call stack', () => {
+    const big = new Uint8Array(200_000).fill(0xab);
+    const b64 = bytesToBase64(big);
+    expect(b64.length).toBe(Math.ceil(big.length / 3) * 4);
+    expect(atob(b64).charCodeAt(199_999)).toBe(0xab);
+  });
+});
 
 describe('formatHexDump', () => {
   it('formats standard hex string into 16-byte lines with offset and ASCII', () => {

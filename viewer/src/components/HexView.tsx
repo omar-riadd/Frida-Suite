@@ -1,5 +1,6 @@
-import { useState, useId, type FC } from 'react';
-import { formatHexDump } from '../lib/hex';
+import { useState, useId, useMemo, type FC } from 'react';
+import { formatHexDump, hexToBytes, bytesToBase64 } from '../lib/hex';
+import { downloadBytes, safeFileStem } from '../lib/download';
 import { CopyButton } from './CopyButton';
 import { Icon } from './Icon';
 
@@ -32,6 +33,12 @@ export const HexView: FC<HexViewProps> = ({
   const [showAscii, setShowAscii] = useState<boolean>(getInitialShowAscii);
   const dump = formatHexDump(rawHex);
   const toggleId = useId();
+  const bytes = useMemo(() => hexToBytes(rawHex), [rawHex]);
+  const base64 = useMemo(() => bytesToBase64(bytes), [bytes]);
+
+  const handleDownload = () => {
+    downloadBytes(bytes, `${safeFileStem(title)}.bin`);
+  };
 
   const handleToggleAscii = () => {
     setShowAscii((prev) => {
@@ -58,7 +65,7 @@ export const HexView: FC<HexViewProps> = ({
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center flex-wrap justify-end gap-2">
           {/* ASCII Column Toggle */}
           <button
             type="button"
@@ -77,6 +84,21 @@ export const HexView: FC<HexViewProps> = ({
 
           {/* Copy Raw Hex */}
           <CopyButton text={rawHex} label="Copy hex" />
+
+          {/* Copy as Base64 (standard, padded) for CyberChef / scripts */}
+          <CopyButton text={base64} label="Copy Base64" />
+
+          {/* Save raw bytes as a .bin file (in-memory Blob, no network) */}
+          <button
+            type="button"
+            onClick={handleDownload}
+            disabled={bytes.length === 0}
+            title={`Download ${dump.byteCount} raw bytes as a .bin file`}
+            className="inline-flex items-center gap-1.5 px-2 py-1 text-xs font-mono font-medium rounded-[4px] border border-border text-text-muted hover:text-text hover:bg-surface-2 cursor-pointer transition-colors duration-120 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <Icon name="download" size={13} className="shrink-0" />
+            <span>Download .bin</span>
+          </button>
         </div>
       </div>
 

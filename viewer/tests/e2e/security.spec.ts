@@ -114,7 +114,8 @@ test.describe('Security & Offline Sandboxing', () => {
     expect(Object.keys(storage.session)).toHaveLength(0);
 
     // Local storage must not contain any session data or sensitive strings
-    const allowedKeys = new Set(['viewer_hex_ascii_mode', 'hex_ascii_mode']);
+    // Must match STORAGE_KEY in src/components/HexView.tsx (the only persisted preference)
+    const allowedKeys = new Set(['viewer:hex_show_ascii']);
     for (const [key, value] of Object.entries(storage.local)) {
       expect(
         allowedKeys.has(key),

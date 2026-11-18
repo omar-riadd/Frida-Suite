@@ -1,4 +1,4 @@
-import { useState, useMemo, type FC } from 'react';
+import { useState, useMemo, useId, type FC } from 'react';
 import { Icon } from './Icon';
 import { CopyButton } from './CopyButton';
 import { isPlatformFrame, findCallSiteIndex } from '../lib/stack';
@@ -13,6 +13,7 @@ export const StackTrace: FC<StackTraceProps> = ({
   className = '',
 }) => {
   const [expanded, setExpanded] = useState(false);
+  const framesId = useId();
 
   const callSiteIndex = useMemo(
     () => findCallSiteIndex(stackTrace),
@@ -36,6 +37,7 @@ export const StackTrace: FC<StackTraceProps> = ({
           type="button"
           onClick={() => setExpanded(!expanded)}
           aria-expanded={expanded}
+          aria-controls={framesId}
           className="flex items-center gap-2 text-text font-medium hover:text-accent cursor-pointer transition-colors"
         >
           <Icon
@@ -82,7 +84,13 @@ export const StackTrace: FC<StackTraceProps> = ({
 
       {/* Expanded full list */}
       {expanded && (
-        <div className="p-3 max-h-64 overflow-y-auto space-y-1 text-[11px] font-mono leading-snug">
+        <div
+          id={framesId}
+          role="region"
+          aria-label="Full stack trace"
+          tabIndex={0}
+          className="p-3 max-h-64 overflow-y-auto space-y-1 text-[11px] font-mono leading-snug focus:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+        >
           {stackTrace.map((frame, idx) => {
             const isPlatform = isPlatformFrame(frame);
             const isCallSite = idx === callSiteIndex;

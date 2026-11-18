@@ -1,5 +1,6 @@
 export { DEFAULT_FILTERS, type EventFilters } from '../lib/filter';
-import { DEFAULT_FILTERS, type EventFilters } from '../lib/filter';
+import { DEFAULT_FILTERS, eventMatchesFilters, type EventFilters } from '../lib/filter';
+import { findEventById } from '../lib/event-index';
 import type { ParsedEvent, ParseError } from '../lib/parse';
 import {
   deriveStats,
@@ -43,6 +44,21 @@ export const initialState: SessionStoreState = {
   selectedEventId: null,
 };
 
+/**
+ * Keep the selection only while the selected event is still visible under `filters`.
+ * Otherwise the detail pane would show an event that is absent from the list and the
+ * listbox's aria-activedescendant would point at a row that does not exist.
+ */
+function selectionAfterFilter(
+  state: SessionStoreState,
+  filters: EventFilters,
+): number | null {
+  const id = state.selectedEventId;
+  if (id === null || !state.session) return id;
+  const event = findEventById(state.session.events, id);
+  return event && eventMatchesFilters(event, filters) ? id : null;
+}
+
 export function sessionReducer(
   state: SessionStoreState,
   action: SessionAction,
@@ -81,14 +97,17 @@ export function sessionReducer(
         tab: action.payload,
       };
 
-    case 'SET_FILTER':
+    case 'SET_FILTER': {
+      const filters = {
+        ...state.filters,
+        ...action.payload,
+      };
       return {
         ...state,
-        filters: {
-          ...state.filters,
-          ...action.payload,
-        },
+        filters,
+        selectedEventId: selectionAfterFilter(state, filters),
       };
+    }
 
     case 'CLEAR_FILTERS':
       return {

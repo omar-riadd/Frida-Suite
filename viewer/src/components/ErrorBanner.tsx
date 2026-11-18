@@ -51,7 +51,12 @@ export const ErrorBanner: FC<ErrorBannerProps> = ({
             </p>
 
             {lineNumbers.length > 0 && (
-              <div className="mt-2 text-xs font-mono text-[var(--color-text-muted)] bg-[var(--color-surface)] p-2 rounded-[4px] border border-[var(--color-border)] max-h-24 overflow-y-auto">
+              <div
+                role="region"
+                aria-label="Bad line numbers"
+                tabIndex={0}
+                className="mt-2 text-xs font-mono text-[var(--color-text-muted)] bg-[var(--color-surface)] p-2 rounded-[4px] border border-[var(--color-border)] max-h-24 overflow-y-auto focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--color-focus)]"
+              >
                 <span className="font-semibold text-[var(--color-text)]">
                   Bad line numbers ({lineNumbers.length}):{' '}
                 </span>

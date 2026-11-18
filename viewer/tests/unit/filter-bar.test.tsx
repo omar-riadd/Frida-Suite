@@ -159,6 +159,26 @@ describe('FilterBar component', () => {
     expect(document.activeElement).toBe(input);
   });
 
+  it('ignores "/" while focus is inside an open modal dialog', () => {
+    const { fileName, events } = loadFixture('small.jsonl');
+    const initialValue = createInitialState(fileName, events);
+
+    render(
+      <SessionProvider initialValue={initialValue}>
+        <FilterBar />
+        <div role="dialog" aria-modal="true" aria-label="overlay">
+          <button>inside</button>
+        </div>
+      </SessionProvider>,
+    );
+
+    const inside = screen.getByRole('button', { name: 'inside' });
+    inside.focus();
+    fireEvent.keyDown(inside, { key: '/' });
+
+    expect(document.activeElement).toBe(inside);
+  });
+
   it('toggles category filters with aria-pressed state', () => {
     const { fileName, events } = loadFixture('small.jsonl');
     const initialValue = createInitialState(fileName, events);

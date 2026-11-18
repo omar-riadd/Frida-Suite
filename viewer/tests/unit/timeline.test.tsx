@@ -125,6 +125,24 @@ describe('EventRow component', () => {
     expect(onSelect).toHaveBeenCalledWith(42);
   });
 
+  it('positions itself from numeric virtualizer props', () => {
+    render(
+      <EventRow
+        event={mockEvent}
+        index={3}
+        totalCount={10}
+        isSelected={false}
+        onSelect={vi.fn()}
+        virtualStart={84}
+        virtualSize={28}
+      />,
+    );
+    const row = screen.getByRole('option');
+    expect(row.style.position).toBe('absolute');
+    expect(row.style.height).toBe('28px');
+    expect(row.style.transform).toBe('translateY(84px)');
+  });
+
   it('renders selected visual state and aria-selected="true"', () => {
     const onSelect = vi.fn();
     render(
@@ -269,6 +287,77 @@ describe('Timeline component', () => {
     // Events list restored
     expect(screen.getByRole('listbox', { name: /events timeline/i })).toBeTruthy();
     expect(screen.getByRole('status').textContent).toContain(`${events.length} events`);
+  });
+
+  it('drops a selection that the new filter hides (no phantom detail / activedescendant)', () => {
+    const { fileName, events } = loadFixture('small.jsonl');
+    const initialValue = createInitialState(fileName, events);
+
+    const TamperOnly: React.FC = () => {
+      const { setFilter } = useSessionStore();
+      return (
+        <button data-testid="tamper-only" onClick={() => setFilter({ categories: ['tamper'] })}>
+          tamper only
+        </button>
+      );
+    };
+
+    render(
+      <SessionProvider initialValue={initialValue}>
+        <TamperOnly />
+        <Timeline />
+      </SessionProvider>,
+    );
+
+    const listbox = screen.getByRole('listbox', { name: /events timeline/i });
+    // First event is session.start (category "session"), which the tamper filter hides
+    fireEvent.keyDown(listbox, { key: 'Home' });
+    expect(listbox.getAttribute('aria-activedescendant')).toBe(`event-row-${events[0].id}`);
+
+    fireEvent.click(screen.getByTestId('tamper-only'));
+
+    const filteredListbox = screen.getByRole('listbox', { name: /events timeline/i });
+    expect(filteredListbox.getAttribute('aria-activedescendant')).toBeNull();
+    expect(screen.queryByRole('region', { name: /event details/i })).toBeNull();
+
+    // Keyboard navigation now starts from the first visible (filtered) event
+    fireEvent.keyDown(filteredListbox, { key: 'ArrowDown' });
+    const firstTamper = events.find((e) => e.hook.startsWith('tamper.'))!;
+    expect(filteredListbox.getAttribute('aria-activedescendant')).toBe(
+      `event-row-${firstTamper.id}`,
+    );
+  });
+
+  it('Escape in the search box clears the search without closing the detail pane', () => {
+    const { fileName, events } = loadFixture('small.jsonl');
+    const aesEvent = events.find((e) => e.hook === 'crypto.cipher_getinstance')!;
+    const initialValue: SessionStoreState = {
+      ...createInitialState(fileName, events),
+      filters: { ...DEFAULT_FILTERS, text: 'AES' },
+      selectedEventId: aesEvent.id,
+    };
+
+    render(
+      <SessionProvider initialValue={initialValue}>
+        <Timeline />
+      </SessionProvider>,
+    );
+
+    expect(screen.getByRole('region', { name: /event details/i })).toBeTruthy();
+    const input = screen.getByRole('textbox', { name: /search/i }) as HTMLInputElement;
+    input.focus();
+    fireEvent.keyDown(input, { key: 'Escape' });
+
+    expect(input.value).toBe('');
+    // Selection survives: the detail pane is still open on the same event
+    expect(screen.getByRole('region', { name: /event details/i })).toBeTruthy();
+    expect(
+      screen.getByRole('listbox', { name: /events timeline/i }).getAttribute('aria-activedescendant'),
+    ).toBe(`event-row-${aesEvent.id}`);
+
+    // Escape outside the search box still closes the pane
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(screen.queryByRole('region', { name: /event details/i })).toBeNull();
   });
 
   it('renders fewer than 50 DOM rows for a 10,000-event session (virtualization budget)', () => {

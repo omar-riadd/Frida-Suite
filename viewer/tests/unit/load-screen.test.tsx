@@ -4,6 +4,7 @@ import path from 'node:path';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { DropZone } from '../../src/components/DropZone';
+import { isAcceptedSessionFile } from '../../src/lib/session-file';
 import { LoadScreen } from '../../src/features/load/LoadScreen';
 
 describe('DropZone Component', () => {
@@ -50,6 +51,45 @@ describe('DropZone Component', () => {
     });
 
     expect(onFileSelect).toHaveBeenCalledWith(file);
+  });
+
+  it('rejects non-session file types with an inline error (drop and picker)', () => {
+    const onFileSelect = vi.fn();
+    render(<DropZone onFileSelect={onFileSelect} />);
+    const container = screen.getByTestId('dropzone-container');
+
+    const png = new File(['PNG'], 'screenshot.png', { type: 'image/png' });
+    fireEvent.drop(container, { dataTransfer: { files: [png] } });
+    expect(onFileSelect).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert').textContent).toMatch(/screenshot\.png.*not a session log/i);
+
+    const input = screen.getByLabelText(/Upload session JSONL file/i) as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [new File(['x'], 'report.pdf')] } });
+    expect(onFileSelect).not.toHaveBeenCalled();
+
+    // A valid file (case-insensitive extension) clears the error and is accepted
+    const ok = new File(['{}'], 'SESSION.JSONL');
+    fireEvent.drop(container, { dataTransfer: { files: [ok] } });
+    expect(onFileSelect).toHaveBeenCalledWith(ok);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('asks for a single file when several are dropped', () => {
+    const onFileSelect = vi.fn();
+    render(<DropZone onFileSelect={onFileSelect} />);
+    fireEvent.drop(screen.getByTestId('dropzone-container'), {
+      dataTransfer: { files: [new File([''], 'a.jsonl'), new File([''], 'b.jsonl')] },
+    });
+    expect(onFileSelect).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert').textContent).toMatch(/single session file/i);
+  });
+
+  it('accepts .jsonl, .ndjson and .txt names case-insensitively', () => {
+    expect(isAcceptedSessionFile('com.app_20261030-032216.jsonl')).toBe(true);
+    expect(isAcceptedSessionFile('x.NDJSON')).toBe(true);
+    expect(isAcceptedSessionFile('x.txt')).toBe(true);
+    expect(isAcceptedSessionFile('x.json')).toBe(false);
+    expect(isAcceptedSessionFile('x.jsonl.png')).toBe(false);
   });
 
   it('ignores drop and input changes when disabled', () => {

@@ -15,7 +15,8 @@ export const DEFAULT_FILTERS: EventFilters = {
 
 /**
  * Pure function filtering events by text search, category list, and hook list.
- * Text search matches case-insensitively on hook, class, method, result_summary, and string args.
+ * Text search matches case-insensitively on hook, class, method, result_summary, string/number
+ * args, and stack_trace frames.
  */
 export function filterEvents(
   events: ParsedEvent[],
@@ -77,9 +78,26 @@ export function filterEvents(
         }
       }
 
+      // Check stack trace frames (e.g. find every event called from a given app method)
+      if (Array.isArray(event.stack_trace)) {
+        for (const frame of event.stack_trace) {
+          if (typeof frame === 'string' && frame.toLowerCase().includes(query)) {
+            return true;
+          }
+        }
+      }
+
       return false;
     }
 
     return true;
   });
+}
+
+/** True when a single event passes the given filters (same rules as filterEvents). */
+export function eventMatchesFilters(
+  event: ParsedEvent,
+  filters?: Partial<EventFilters>,
+): boolean {
+  return filterEvents([event], filters).length === 1;
 }

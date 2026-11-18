@@ -10,6 +10,12 @@ export interface EventRowProps {
   totalCount: number;
   isSelected: boolean;
   onSelect: (id: number) => void;
+  /**
+   * Virtualizer position. Passed as numbers (not a style object) so React.memo can skip
+   * rows whose position did not change; a fresh style object per render defeated memo.
+   */
+  virtualStart?: number;
+  virtualSize?: number;
   style?: CSSProperties;
 }
 
@@ -19,8 +25,23 @@ export const EventRow: FC<EventRowProps> = memo(function EventRow({
   totalCount,
   isSelected,
   onSelect,
+  virtualStart,
+  virtualSize,
   style,
 }) {
+  const rowStyle: CSSProperties | undefined =
+    virtualStart !== undefined
+      ? {
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          width: '100%',
+          height: `${virtualSize ?? 28}px`,
+          transform: `translateY(${virtualStart}px)`,
+          ...style,
+        }
+      : style;
+
   const cat = category(event.hook) as BadgeVariant;
   const shortHook = shortHookName(event.hook);
   const targetSummary = event.class
@@ -39,7 +60,7 @@ export const EventRow: FC<EventRowProps> = memo(function EventRow({
       aria-posinset={index + 1}
       tabIndex={-1}
       onClick={() => onSelect(event.id)}
-      style={style}
+      style={rowStyle}
       className={`h-7 flex items-center gap-2.5 px-3 text-xs font-mono border-b border-border/30 cursor-pointer select-none transition-colors duration-100 ${
         isSelected
           ? 'bg-surface-2 text-text border-l-2 border-l-accent pl-[10px]'
