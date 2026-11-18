@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:;">
+<title>Frida Suite report: com.android.insecurebankv2</title>
+<style>
+  :root {
+    --bg: #0b0f14; --surface: #121821; --surface-2: #18202b; --border: #243041;
+    --text: #e6edf3; --muted: #8b98a8; --accent: #4cc2ff; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg: #f6f8fa; --surface: #ffffff; --surface-2: #f0f3f6; --border: #d8dee4; --text: #1f2328; --muted: #59636e; --accent: #0969da; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1080px; margin: 0 auto; padding: 32px 20px 64px; }
+  code, .mono { font-family: var(--mono); font-size: 12.5px; }
+  h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
+  h2 { font-size: 15px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 40px 0 14px; }
+  .brand { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; color: var(--muted); font-family: var(--mono); font-size: 12px; margin-bottom: 18px; }
+  .brand b { color: var(--accent); }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 18px 20px; }
+  .meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px 24px; margin-top: 16px; }
+  .meta div span { display: block; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; }
+  .meta div code { word-break: break-all; }
+  .verdict { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 18px; }
+  .tile { flex: 1 1 120px; border-radius: 10px; padding: 14px 16px; background: var(--surface); border: 1px solid var(--border); border-top: 3px solid var(--c); }
+  .tile .n { font-size: 28px; font-weight: 700; color: var(--c); line-height: 1.1; }
+  .tile .l { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; }
+  .tile.zero .n { color: var(--muted); opacity: 0.5; }
+  .strip { display: flex; height: 10px; border-radius: 99px; overflow: hidden; margin-top: 14px; background: var(--surface-2); }
+  .finding { margin-bottom: 14px; border-left: 4px solid var(--c); }
+  .finding header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .pill { font: 700 11px var(--mono); text-transform: uppercase; letter-spacing: 0.06em; padding: 3px 8px; border-radius: 99px; color: #0b0f14; background: var(--c); }
+  .rule { font-family: var(--mono); color: var(--muted); font-size: 12px; }
+  .finding h3 { margin: 0; font-size: 16px; flex: 1 1 300px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+  .chip { font: 12px var(--mono); padding: 2px 8px; border: 1px solid var(--border); border-radius: 6px; color: var(--muted); }
+  .finding p { margin: 6px 0; }
+  .fix { background: var(--surface-2); border-radius: 8px; padding: 10px 12px; margin-top: 10px; }
+  .fix b { color: var(--accent); }
+  details { margin-top: 10px; }
+  summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+  .scroll { overflow-x: auto; }
+  td { overflow-wrap: anywhere; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600; }
+  td.num { text-align: right; font-family: var(--mono); }
+  .frame { color: var(--accent); }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 16px; }
+  .bar-row code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  @media (max-width: 600px) { main { padding: 20px 14px 48px; } th:nth-child(4), td:nth-child(4) { display: none; } }
+  .bar-row { display: grid; grid-template-columns: minmax(0, 220px) minmax(60px, 1fr) 44px; gap: 10px; align-items: center; margin: 6px 0; font-size: 12.5px; }
+  .bar-row .track { background: var(--surface-2); border-radius: 4px; height: 12px; overflow: hidden; }
+  .bar-row .fill { height: 100%; border-radius: 4px; }
+  .legend { display: flex; gap: 16px; color: var(--muted); font-size: 12px; margin-top: 10px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+  svg.timeline { width: 100%; height: auto; display: block; }
+  .empty { color: var(--muted); font-style: italic; }
+  footer { margin-top: 48px; color: var(--muted); font-size: 12px; text-align: center; }
+</style>
+</head>
+<body>
+<main>
+  <div class="brand"><b>&#9673; frida-suite</b> runtime crypto &amp; anti-tamper inspection &middot; v0.2.0</div>
+
+  <section class="card">
+    <h1>com.android.insecurebankv2</h1>
+    <div class="meta">
+      <div><span>Session</span><code>8770466e-988b-4a3b-9966-8fa50f64d017</code></div>
+      <div><span>Mode</span><code>attach</code></div>
+      <div><span>Device</span><code>emulator-5554</code></div>
+      <div><span>Framework</span><code>dalvik</code></div>
+      <div><span>Frida</span><code>17.21.0</code></div>
+      <div><span>App events</span><code>22</code></div>
+      <div><span>Started</span><code>2026-11-17T00:40:23.364+00:00</code></div>
+      <div><span>Ended</span><code>n/a</code></div>
+    </div>
+  </section>
+
+  <h2>Verdict</h2>
+  <div class="verdict">
+    <div class="tile zero" style="--c: #ff4d6d">
+      <div class="n">0</div>
+      <div class="l">critical</div>
+    </div>
+    <div class="tile" style="--c: #ff7a45">
+      <div class="n">2</div>
+      <div class="l">high</div>
+    </div>
+    <div class="tile zero" style="--c: #ffc53d">
+      <div class="n">0</div>
+      <div class="l">medium</div>
+    </div>
+    <div class="tile" style="--c: #5cdbd3">
+      <div class="n">1</div>
+      <div class="l">low</div>
+    </div>
+    <div class="tile" style="--c: #8c9bab">
+      <div class="n">1</div>
+      <div class="l">info</div>
+    </div>
+  </div>
+  <div class="strip" role="img" aria-label="Findings by severity">
+<span style="width: 50.0%; background: #ff7a45" title="high: 2"></span><span style="width: 25.0%; background: #5cdbd3" title="low: 1"></span><span style="width: 25.0%; background: #8c9bab" title="info: 1"></span>  </div>
+
+  <h2>Findings (4)</h2>
+  <article class="card finding" style="--c: #ff7a45">
+    <header>
+      <span class="pill">high</span>
+      <h3>All-zero initialization vector</h3>
+      <span class="rule">FS-CRYPTO-004</span>
+    </header>
+    <div class="chips">
+      <span class="chip">MASVS-CRYPTO-1</span>
+<span class="chip">CWE-329</span>      <span class="chip">crypto</span>
+      <span class="chip">10 occurrences</span>
+    </div>
+    <p>The IV is all zeros, so it is constant across messages. In CBC this reveals shared prefixes between plaintexts; in GCM/CTR it destroys confidentiality and integrity.</p>
+<p>First seen at <code class="frame">com.android.insecurebankv2.CryptoClass.aes256encrypt(CryptoClass.java:56)</code></p>    <div class="fix"><b>Fix:</b> Generate a fresh random IV/nonce per encryption and store it with the ciphertext.</div>
+    <details>
+      <summary>Evidence (10)</summary>
+      <div class="scroll"><table>
+        <thead><tr><th>Line</th><th>Time</th><th>Detail</th><th>App frame</th></tr></thead>
+        <tbody>
+          <tr><td class="num">5</td><td class="mono">2026-11-17T00:40:41.157+00:00</td><td class="mono">AES/CBC/PKCS5Padding opmode=ENCRYPT iv=00000000000000000000000000000000</td><td class="mono frame">com.android.insecurebankv2.CryptoClass.aes256encrypt(CryptoClass.java:56)</td></tr>
+          <tr><td class="num">6</td><td class="mono">2026-11-17T00:40:41.159+00:00</td><td class="mono">AES/CBC/PKCS5Padding opmode=ENCRYPT iv=00000000000000000000000000000000</td><td class="mono frame">com.android.insecurebankv2.CryptoClass.aes256encrypt(CryptoClass.java:56)</td></tr>
+          <tr><td class="num">11</td><td class="mono">2026-11-17T00:40:50.794+00:00</td><td class="mono">AES/CBC/PKCS5Padding opmode=DECRYPT iv=00000000000000000000000000000000</td><td class="mono frame">com.android.insecurebankv2.CryptoClass.aes256decrypt(CryptoClass.java:78)</td></tr>
+          <tr><td class="num">12</td><td class="mono">2026-11-17T00:40:50.796+00:00</td><td class="mono">AES/CBC/PKCS5Padding opmode=DECRYPT iv=00000000000000000000000000000000</td><td class="mono frame">com.android.insecurebankv2.CryptoClass.aes256decrypt(CryptoClass.java:78)</td></tr>
+          <tr><td class="num">15</td><td class="mono">2026-11-17T00:40:53.041+00:00</td><td class="mono">AES/CBC/PKCS5Padding opmode=DECRYPT iv=00000000000000000000000000000000</td><td class="mono frame">com.android.insecurebankv2.CryptoClass.aes256decrypt(CryptoClass.java:78)</td></tr>
+          <tr><td class="num">16</td><td class="mono">2026-11-17T00:40:53.043+00:00</td><td class="mono">AES/CBC/PKCS5Padding opmode=DECRYPT iv=00000000000000000000000000000000</td><td class="mono frame">com.android.insecurebankv2.CryptoClass.aes256decrypt(CryptoClass.java:78)</td></tr>
+          <tr><td class="num">19</td><td class="mono">2026-11-17T00:41:00.474+00:00</td><td class="mono">AES/CBC/PKCS5Padding opmode=DECRYPT iv=00000000000000000000000000000000</td><td class="mono frame">com.android.insecurebankv2.CryptoClass.aes256decrypt(CryptoClass.java:78)</td></tr>
+          <tr><td class="num">20</td><td class="mono">2026-11-17T00:41:00.476+00:00</td><td class="mono">AES/CBC/PKCS5Padding opmode=DECRYPT iv=00000000000000000000000000000000</td><td class="mono frame">com.android.insecurebankv2.CryptoClass.aes256decrypt(CryptoClass.java:78)</td></tr>
+          <tr><td class="num">23</td><td class="mono">2026-11-17T00:41:20.122+00:00</td><td class="mono">AES/CBC/PKCS5Padding opmode=DECRYPT iv=00000000000000000000000000000000</td><td class="mono frame">com.android.insecurebankv2.CryptoClass.aes256decrypt(CryptoClass.java:78)</td></tr>
+          <tr><td class="num">24</td><td class="mono">2026-11-17T00:41:20.124+00:00</td><td class="mono">AES/CBC/PKCS5Padding opmode=DECRYPT iv=00000000000000000000000000000000</td><td class="mono frame">com.android.insecurebankv2.CryptoClass.aes256decrypt(CryptoClass.java:78)</td></tr>
+        </tbody>
+      </table></div>
+    </details>
+  </article>
+  <article class="card finding" style="--c: #ff7a45">
+    <header>
+      <span class="pill">high</span>
+      <h3>Hard-coded key: key bytes are printable text</h3>
+      <span class="rule">FS-CRYPTO-006</span>
+    </header>
+    <div class="chips">
+      <span class="chip">MASVS-CRYPTO-2</span>
+<span class="chip">CWE-321</span>      <span class="chip">crypto</span>
+      <span class="chip">10 occurrences</span>
+    </div>
+    <p>Every byte of the key is printable ASCII, which practically only happens when a string literal is used as the key. Anyone with the APK can recover it.</p>
+<p>First seen at <code class="frame">com.android.insecurebankv2.CryptoClass.aes256encrypt(CryptoClass.java:56)</code></p>    <div class="fix"><b>Fix:</b> Generate keys at runtime inside the Android Keystore (KeyGenParameterSpec) and never embed key material in code or resources.</div>
+    <details>
+      <summary>Evidence (10)</summary>
+      <div class="scroll"><table>
+        <thead><tr><th>Line</th><th>Time</th><th>Detail</th><th>App frame</th></tr></thead>
+        <tbody>
+          <tr><td class="num">5</td><td class="mono">2026-11-17T00:40:41.157+00:00</td><td class="mono">AES/CBC/PKCS5Padding 32-byte key</td><td class="mono frame">com.android.insecurebankv2.CryptoClass.aes256encrypt(CryptoClass.java:56)</td></tr>
+          <tr><td class="num">6</td><td class="mono">2026-11-17T00:40:41.159+00:00</td><td class="mono">AES/CBC/PKCS5Padding 32-byte key</td><td class="mono frame">com.android.insecurebankv2.CryptoClass.aes256encrypt(CryptoClass.java:56)</td></tr>
+          <tr><td class="num">11</td><td class="mono">2026-11-17T00:40:50.794+00:00</td><td class="mono">AES/CBC/PKCS5Padding 32-byte key</td><td class="mono frame">com.android.insecurebankv2.CryptoClass.aes256decrypt(CryptoClass.java:78)</td></tr>
+          <tr><td class="num">12</td><td class="mono">2026-11-17T00:40:50.796+00:00</td><td class="mono">AES/CBC/PKCS5Padding 32-byte key</td><td class="mono frame">com.android.insecurebankv2.CryptoClass.aes256decrypt(CryptoClass.java:78)</td></tr>
+          <tr><td class="num">15</td><td class="mono">2026-11-17T00:40:53.041+00:00</td><td class="mono">AES/CBC/PKCS5Padding 32-byte key</td><td class="mono frame">com.android.insecurebankv2.CryptoClass.aes256decrypt(CryptoClass.java:78)</td></tr>
+          <tr><td class="num">16</td><td class="mono">2026-11-17T00:40:53.043+00:00</td><td class="mono">AES/CBC/PKCS5Padding 32-byte key</td><td class="mono frame">com.android.insecurebankv2.CryptoClass.aes256decrypt(CryptoClass.java:78)</td></tr>
+          <tr><td class="num">19</td><td class="mono">2026-11-17T00:41:00.474+00:00</td><td class="mono">AES/CBC/PKCS5Padding 32-byte key</td><td class="mono frame">com.android.insecurebankv2.CryptoClass.aes256decrypt(CryptoClass.java:78)</td></tr>
+          <tr><td class="num">20</td><td class="mono">2026-11-17T00:41:00.476+00:00</td><td class="mono">AES/CBC/PKCS5Padding 32-byte key</td><td class="mono frame">com.android.insecurebankv2.CryptoClass.aes256decrypt(CryptoClass.java:78)</td></tr>
+          <tr><td class="num">23</td><td class="mono">2026-11-17T00:41:20.122+00:00</td><td class="mono">AES/CBC/PKCS5Padding 32-byte key</td><td class="mono frame">com.android.insecurebankv2.CryptoClass.aes256decrypt(CryptoClass.java:78)</td></tr>
+          <tr><td class="num">24</td><td class="mono">2026-11-17T00:41:20.124+00:00</td><td class="mono">AES/CBC/PKCS5Padding 32-byte key</td><td class="mono frame">com.android.insecurebankv2.CryptoClass.aes256decrypt(CryptoClass.java:78)</td></tr>
+        </tbody>
+      </table></div>
+    </details>
+  </article>
+  <article class="card finding" style="--c: #5cdbd3">
+    <header>
+      <span class="pill">low</span>
+      <h3>No certificate pinning observed</h3>
+      <span class="rule">FS-NET-003</span>
+    </header>
+    <div class="chips">
+      <span class="chip">MASVS-NETWORK-2</span>
+      <span class="chip">network</span>
+      <span class="chip">1 occurrence</span>
+    </div>
+    <p>The hook was active but never fired. This only covers code paths exercised during the session; drive the relevant features (login, sync) before concluding the control is absent.</p>
+    <div class="fix"><b>Fix:</b> Add certificate/public-key pinning for first-party APIs.</div>
+    <details>
+      <summary>Evidence (1)</summary>
+      <div class="scroll"><table>
+        <thead><tr><th>Line</th><th>Time</th><th>Detail</th><th>App frame</th></tr></thead>
+        <tbody>
+          <tr><td class="num">1</td><td class="mono">2026-11-17T00:40:23.364+00:00</td><td class="mono">antitamper.ssl_pinning enabled, no events</td><td class="mono frame"></td></tr>
+        </tbody>
+      </table></div>
+    </details>
+  </article>
+  <article class="card finding" style="--c: #8c9bab">
+    <header>
+      <span class="pill">info</span>
+      <h3>Root detection observed</h3>
+      <span class="rule">FS-RES-001</span>
+    </header>
+    <div class="chips">
+      <span class="chip">MASVS-RESILIENCE-1</span>
+      <span class="chip">resilience</span>
+      <span class="chip">2 occurrences</span>
+    </div>
+    <p>The app performs this check. Note which checks run only in Java or only through libc: single-layer checks are easy to bypass with instrumentation.</p>
+<p>First seen at <code class="frame">0xe6fc8645 libc.so!access+0x25</code></p>    <div class="fix"><b>Fix:</b> Layer checks (Java + native + server-side attestation such as Play Integrity).</div>
+    <details>
+      <summary>Evidence (2)</summary>
+      <div class="scroll"><table>
+        <thead><tr><th>Line</th><th>Time</th><th>Detail</th><th>App frame</th></tr></thead>
+        <tbody>
+          <tr><td class="num">8</td><td class="mono">2026-11-17T00:40:41.745+00:00</td><td class="mono">/system/app/Superuser.apk -&gt; False</td><td class="mono frame">0xe6fc8645 libc.so!access+0x25</td></tr>
+          <tr><td class="num">9</td><td class="mono">2026-11-17T00:40:41.746+00:00</td><td class="mono">/system/app/Superuser.apk -&gt; False</td><td class="mono frame">0xda524c8a libjavacore.so!_ZL12Linux_accessP7_JNIEnvP8_jobjectP8_jstringi+0x5a</td></tr>
+        </tbody>
+      </table></div>
+    </details>
+  </article>
+
+  <h2>Activity</h2>
+  <div class="card">
+    <svg class="timeline" viewBox="0 0 720.0 124.0" role="img" aria-label="Events over time by category">
+<rect x="0.0" y="40.0" width="13.0" height="80.0" rx="1.5" fill="#4cc2ff"><title>crypto: 4</title></rect><rect x="0.0" y="0.0" width="13.0" height="40.0" rx="1.5" fill="#ffb547"><title>tamper: 2</title></rect><rect x="165.0" y="40.0" width="13.0" height="80.0" rx="1.5" fill="#4cc2ff"><title>crypto: 4</title></rect><rect x="210.0" y="40.0" width="13.0" height="80.0" rx="1.5" fill="#4cc2ff"><title>crypto: 4</title></rect><rect x="345.0" y="40.0" width="13.0" height="80.0" rx="1.5" fill="#4cc2ff"><title>crypto: 4</title></rect><rect x="705.0" y="40.0" width="13.0" height="80.0" rx="1.5" fill="#4cc2ff"><title>crypto: 4</title></rect>    </svg>
+    <div class="legend">
+<span><i style="background: #4cc2ff"></i>crypto</span><span><i style="background: #ffb547"></i>tamper</span><span><i style="background: #9aa4b2"></i>other</span>      <span>39.0 s window, peak 6 events per bucket</span>
+    </div>
+  </div>
+
+  <div class="grid2">
+    <div>
+      <h2>Busiest hooks</h2>
+      <div class="card">
+        <div class="bar-row">
+          <code>crypto.cipher_init</code>
+          <div class="track"><div class="fill" style="width: 100.0%; background: #4cc2ff"></div></div>
+          <span class="mono">10</span>
+        </div>
+        <div class="bar-row">
+          <code>crypto.cipher_dofinal</code>
+          <div class="track"><div class="fill" style="width: 50.0%; background: #4cc2ff"></div></div>
+          <span class="mono">5</span>
+        </div>
+        <div class="bar-row">
+          <code>crypto.cipher_getinstance</code>
+          <div class="track"><div class="fill" style="width: 50.0%; background: #4cc2ff"></div></div>
+          <span class="mono">5</span>
+        </div>
+        <div class="bar-row">
+          <code>tamper.root_check</code>
+          <div class="track"><div class="fill" style="width: 20.0%; background: #ffb547"></div></div>
+          <span class="mono">2</span>
+        </div>
+      </div>
+    </div>
+    <div>
+      <h2>Algorithms observed</h2>
+      <div class="card">
+        <table>
+          <thead><tr><th>Algorithm / transformation</th><th>Calls</th></tr></thead>
+          <tbody><tr><td class="mono">AES/CBC/PKCS5Padding</td><td class="num">20</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <h2>Anti-tamper checks</h2>
+  <div class="card">
+    <table>
+      <thead><tr><th>Hook</th><th>Detail</th><th>Calls</th></tr></thead>
+      <tbody><tr><td class="mono">tamper.root_check</td><td class="mono">file_exists</td><td class="num">2</td></tr></tbody>
+    </table>
+  </div>
+
+  <h2>Tool notes</h2>
+  <div class="card">
+    <table>
+      <thead><tr><th>Level</th><th>Code</th><th>Message</th></tr></thead>
+      <tbody>
+<tr><td class="mono">info</td><td class="mono">native_crypto_absent</td><td>Native crypto library/symbols not detected in process.</td></tr><tr><td class="mono">warning</td><td class="mono">hook_unsupported</td><td>Build field hooking unsupported on this runtime; falling back to property inspection.</td></tr>      </tbody>
+    </table>
+  </div>
+
+  <footer>Generated 2026-11-18T02:57:08+02:00 from <code>com.android.insecurebankv2_20261117-024023.jsonl</code> by frida-suite 0.2.0. Findings cover only the code paths exercised during this session.</footer>
+</main>
+</body>
+</html>

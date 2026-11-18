@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1247" height="823" viewBox="0 0 1247 823" role="img" aria-label="frida-suite analyze output">
+  <rect width="1247" height="823" rx="12" fill="#0b0f14" stroke="#243041"/>
+  <rect width="1247" height="36" rx="12" fill="#121821"/>
+  <rect y="24" width="1247" height="12" fill="#121821"/>
+  <circle cx="22" cy="18" r="6" fill="#ff5f57"/><circle cx="42" cy="18" r="6" fill="#febc2e"/><circle cx="62" cy="18" r="6" fill="#28c840"/>
+  <text x="623.5" y="23" text-anchor="middle" fill="#8b98a8" font-family="'Segoe UI', system-ui, sans-serif" font-size="13">frida-suite</text>
+  <g font-family="ui-monospace, 'Cascadia Code', Consolas, Menlo, monospace" font-size="14">
+    <text x="24" y="64" xml:space="preserve"><tspan fill="#7ee787">$</tspan><tspan fill="#e6edf3"> frida-suite analyze sessions/com.android.insecurebankv2_*.jsonl</tspan></text>
+    <text x="24" y="85" xml:space="preserve"><tspan fill="#9fb0c3"></tspan></text>
+    <text x="24" y="106" xml:space="preserve"><tspan fill="#e6edf3" font-weight="700">Findings: 3 high, 1 low, 1 info</tspan></text>
+    <text x="24" y="127" xml:space="preserve"><tspan fill="#9fb0c3"></tspan></text>
+    <text x="24" y="148" xml:space="preserve"><tspan fill="#ff7a45" font-weight="700">[HIGH    ]</tspan> <tspan fill="#8b98a8">FS-CRYPTO-004</tspan>  <tspan fill="#e6edf3" font-weight="600">All-zero initialization vector</tspan></text>
+    <text x="24" y="169" xml:space="preserve"><tspan fill="#9fb0c3">           MASVS-CRYPTO-1, CWE-329; 32 occurrence(s)</tspan></text>
+    <text x="24" y="190" xml:space="preserve"><tspan fill="#9fb0c3">           - com.android.insecurebankv2_20261116-040806.jsonl:5  AES/CBC/PKCS5Padding opmode=ENCRYPT iv=00000000000000000000000000000000</tspan></text>
+    <text x="24" y="211" xml:space="preserve"><tspan fill="#4cc2ff">             at com.android.insecurebankv2.CryptoClass.aes256encrypt(CryptoClass.java:56)</tspan></text>
+    <text x="24" y="232" xml:space="preserve"><tspan fill="#9fb0c3">           - ... 31 more</tspan></text>
+    <text x="24" y="253" xml:space="preserve"><tspan fill="#7ee787">           Fix: Generate a fresh random IV/nonce per encryption and store it with the ciphertext.</tspan></text>
+    <text x="24" y="274" xml:space="preserve"><tspan fill="#9fb0c3"></tspan></text>
+    <text x="24" y="295" xml:space="preserve"><tspan fill="#ff7a45" font-weight="700">[HIGH    ]</tspan> <tspan fill="#8b98a8">FS-CRYPTO-006</tspan>  <tspan fill="#e6edf3" font-weight="600">Hard-coded key: key bytes are printable text</tspan></text>
+    <text x="24" y="316" xml:space="preserve"><tspan fill="#9fb0c3">           MASVS-CRYPTO-2, CWE-321; 32 occurrence(s)</tspan></text>
+    <text x="24" y="337" xml:space="preserve"><tspan fill="#9fb0c3">           - com.android.insecurebankv2_20261116-040806.jsonl:5  AES/CBC/PKCS5Padding 32-byte key</tspan></text>
+    <text x="24" y="358" xml:space="preserve"><tspan fill="#4cc2ff">             at com.android.insecurebankv2.CryptoClass.aes256encrypt(CryptoClass.java:56)</tspan></text>
+    <text x="24" y="379" xml:space="preserve"><tspan fill="#9fb0c3">           - ... 31 more</tspan></text>
+    <text x="24" y="400" xml:space="preserve"><tspan fill="#7ee787">           Fix: Generate keys at runtime inside the Android Keystore (KeyGenParameterSpec) and never embed key material in code or resources.</tspan></text>
+    <text x="24" y="421" xml:space="preserve"><tspan fill="#9fb0c3"></tspan></text>
+    <text x="24" y="442" xml:space="preserve"><tspan fill="#ff7a45" font-weight="700">[HIGH    ]</tspan> <tspan fill="#8b98a8">FS-CRYPTO-007</tspan>  <tspan fill="#e6edf3" font-weight="600">Same key used across separate app launches</tspan></text>
+    <text x="24" y="463" xml:space="preserve"><tspan fill="#9fb0c3">           MASVS-CRYPTO-2, CWE-321; 8 occurrence(s)</tspan></text>
+    <text x="24" y="484" xml:space="preserve"><tspan fill="#9fb0c3">           - com.android.insecurebankv2_20261116-040806.jsonl:5  key 5468697320697320 in session 46eb49bb</tspan></text>
+    <text x="24" y="505" xml:space="preserve"><tspan fill="#4cc2ff">             at com.android.insecurebankv2.CryptoClass.aes256encrypt(CryptoClass.java:56)</tspan></text>
+    <text x="24" y="526" xml:space="preserve"><tspan fill="#9fb0c3">           - ... 7 more</tspan></text>
+    <text x="24" y="547" xml:space="preserve"><tspan fill="#7ee787">           Fix: Derive or generate per-install keys in the Android Keystore.</tspan></text>
+    <text x="24" y="568" xml:space="preserve"><tspan fill="#9fb0c3"></tspan></text>
+    <text x="24" y="589" xml:space="preserve"><tspan fill="#5cdbd3" font-weight="700">[LOW     ]</tspan> <tspan fill="#8b98a8">FS-NET-003</tspan>  <tspan fill="#e6edf3" font-weight="600">No certificate pinning observed</tspan></text>
+    <text x="24" y="610" xml:space="preserve"><tspan fill="#9fb0c3">           MASVS-NETWORK-2; 1 occurrence(s)</tspan></text>
+    <text x="24" y="631" xml:space="preserve"><tspan fill="#9fb0c3">           - com.android.insecurebankv2_20261030-032216.jsonl:1  antitamper.ssl_pinning enabled, no events</tspan></text>
+    <text x="24" y="652" xml:space="preserve"><tspan fill="#7ee787">           Fix: Add certificate/public-key pinning for first-party APIs.</tspan></text>
+    <text x="24" y="673" xml:space="preserve"><tspan fill="#9fb0c3"></tspan></text>
+    <text x="24" y="694" xml:space="preserve"><tspan fill="#8c9bab" font-weight="700">[INFO    ]</tspan> <tspan fill="#8b98a8">FS-RES-001</tspan>  <tspan fill="#e6edf3" font-weight="600">Root detection observed</tspan></text>
+    <text x="24" y="715" xml:space="preserve"><tspan fill="#9fb0c3">           MASVS-RESILIENCE-1; 11 occurrence(s)</tspan></text>
+    <text x="24" y="736" xml:space="preserve"><tspan fill="#9fb0c3">           - com.android.insecurebankv2_20261116-040806.jsonl:8  /system/app/Superuser.apk -&gt; False</tspan></text>
+    <text x="24" y="757" xml:space="preserve"><tspan fill="#9fb0c3">           - ... 10 more</tspan></text>
+    <text x="24" y="778" xml:space="preserve"><tspan fill="#7ee787">           Fix: Layer checks (Java + native + server-side attestation such as Play Integrity).</tspan></text>
+  </g>
+</svg>
