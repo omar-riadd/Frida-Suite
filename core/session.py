@@ -1,6 +1,7 @@
 """Session manager and Frida lifecycle orchestrator for frida-suite."""
 
 import logging
+import re
 import signal
 import threading
 from datetime import datetime
@@ -36,10 +37,18 @@ class SessionError(Exception):
     pass
 
 
+_UNSAFE_FILENAME_CHARS = re.compile(r"[^A-Za-z0-9._-]+")
+
+
 def get_default_session_path(package: str) -> Path:
-    """Generate default session log path in sessions/ directory."""
+    """Generate default session log path in sessions/ directory.
+
+    The package string is user input, so anything outside [A-Za-z0-9._-] is replaced.
+    A value like "package:com.foo" once produced a file name that Windows cannot check out.
+    """
     timestamp_str = datetime.now().strftime("%Y%m%d-%H%M%S")
-    return Path("sessions") / f"{package}_{timestamp_str}.jsonl"
+    safe_name = _UNSAFE_FILENAME_CHARS.sub("_", package).strip("._") or "session"
+    return Path("sessions") / f"{safe_name}_{timestamp_str}.jsonl"
 
 
 def list_devices() -> List[Any]:
