@@ -17,7 +17,11 @@ HOOK_METADATA: Dict[str, Dict[str, str]] = {
         "mac": "Intercept javax.crypto.Mac (HMAC operations, keys, and outputs)",
         "digest": "Intercept java.security.MessageDigest (hashing operations and digests)",
         "keygen": "Intercept javax.crypto.KeyGenerator (key generation parameters)",
-        "native": "Intercept native BoringSSL/OpenSSL EVP_* functions via JNI",
+        "kdf": "Intercept javax.crypto.SecretKeyFactory (PBKDF2 iterations, salt, key length)",
+        "signature": "Intercept java.security.Signature and KeyPairGenerator (sign/verify, key sizes)",
+        "keystore": "Intercept java.security.KeyStore and KeyGenParameterSpec (Android Keystore usage)",
+        "random": "Intercept java.security.SecureRandom explicit seeding (setSeed, seeded constructors)",
+        "native": "Intercept native BoringSSL/OpenSSL EVP_* and EVP_AEAD_* functions",
     },
     "antitamper": {
         "root": "Detect root checks (su binary, file paths, build tags, exec commands)",
@@ -33,6 +37,8 @@ HOOK_METADATA: Dict[str, Dict[str, str]] = {
 class LimitsConfig:
     max_events_per_hook: int = 500
     max_logged_bytes: int = 512
+    # Java stack frames captured per event; 0 disables stack capture (much faster on hot hooks).
+    max_stack_frames: int = 32
 
 
 @dataclass
@@ -81,6 +87,7 @@ class Config:
             "limits": {
                 "max_events_per_hook": self.limits.max_events_per_hook,
                 "max_logged_bytes": self.limits.max_logged_bytes,
+                "max_stack_frames": self.limits.max_stack_frames,
             },
             "security": {
                 "log_raw_keys": self.security.log_raw_keys,
@@ -138,7 +145,7 @@ def validate_config_data(data: Any) -> None:
         limits_data = data["limits"]
         if not isinstance(limits_data, dict):
             raise ConfigError("'limits' section must be a mapping.")
-        allowed_limits = {"max_events_per_hook", "max_logged_bytes"}
+        allowed_limits = {"max_events_per_hook", "max_logged_bytes", "max_stack_frames"}
         unknown_limits = set(limits_data.keys()) - allowed_limits
         if unknown_limits:
             raise ConfigError(f"Unknown limits setting: {', '.join(sorted(unknown_limits))}")
@@ -147,6 +154,10 @@ def validate_config_data(data: Any) -> None:
                 val = limits_data[k]
                 if not isinstance(val, int) or isinstance(val, bool) or val <= 0:
                     raise ConfigError(f"'{k}' must be a positive integer, got {val!r}.")
+        if "max_stack_frames" in limits_data:
+            val = limits_data["max_stack_frames"]
+            if not isinstance(val, int) or isinstance(val, bool) or val < 0:
+                raise ConfigError(f"'max_stack_frames' must be a non-negative integer, got {val!r}.")
 
     # Validate security
     if "security" in data:
@@ -194,6 +205,7 @@ def load_config(path: Optional[str | Path] = None) -> Config:
     limits_cfg = LimitsConfig(
         max_events_per_hook=int(limits_dict.get("max_events_per_hook", 500)),
         max_logged_bytes=int(limits_dict.get("max_logged_bytes", 512)),
+        max_stack_frames=int(limits_dict.get("max_stack_frames", 32)),
     )
 
     # Populate security

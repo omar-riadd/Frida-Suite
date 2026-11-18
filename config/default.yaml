@@ -4,6 +4,10 @@ hooks:
     mac: true
     digest: true
     keygen: true
+    kdf: true          # SecretKeyFactory / PBKDF2 parameters
+    signature: true    # Signature sign/verify, KeyPairGenerator
+    keystore: true     # KeyStore access, KeyGenParameterSpec
+    random: true       # SecureRandom explicit seeding
     native: true
   antitamper:
     root: true
@@ -15,6 +19,7 @@ hooks:
 limits:
   max_events_per_hook: 500
   max_logged_bytes: 512
+  max_stack_frames: 32     # Java frames per event; 0 disables stack capture (fastest)
 
 security:
   log_raw_keys: false

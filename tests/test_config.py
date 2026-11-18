@@ -11,6 +11,7 @@ def test_load_default_config():
     cfg = load_config()
     assert cfg.limits.max_events_per_hook == 500
     assert cfg.limits.max_logged_bytes == 512
+    assert cfg.limits.max_stack_frames == 32
     assert cfg.security.log_raw_keys is False
 
     # Check all default hooks are enabled
@@ -22,10 +23,10 @@ def test_load_default_config():
     assert "crypto.cipher" in enabled_list
     assert "antitamper.root" in enabled_list
     assert "antitamper.root_exec" in enabled_list
-    assert len(enabled_list) == 10
+    assert len(enabled_list) == 14
 
     hooks = cfg.list_hooks()
-    assert len(hooks) == 10
+    assert len(hooks) == 14
     for h in hooks:
         assert h["enabled"] is True
         assert len(h["description"]) > 0
@@ -157,3 +158,28 @@ def test_cli_list_hooks_bad_config(tmp_path: Path):
     assert "Error: Unknown section" in result.output
     # Ensure no python traceback dump
     assert "Traceback (most recent call last)" not in result.output
+
+
+def test_max_stack_frames_accepts_zero_and_rejects_negative(tmp_path: Path):
+    ok = tmp_path / "zero.yaml"
+    ok.write_text("limits:\n  max_stack_frames: 0\n", encoding="utf-8")
+    assert load_config(ok).limits.max_stack_frames == 0
+
+    bad = tmp_path / "neg.yaml"
+    bad.write_text("limits:\n  max_stack_frames: -1\n", encoding="utf-8")
+    with pytest.raises(ConfigError, match="non-negative"):
+        load_config(bad)
+
+    as_bool = tmp_path / "bool.yaml"
+    as_bool.write_text("limits:\n  max_stack_frames: true\n", encoding="utf-8")
+    with pytest.raises(ConfigError):
+        load_config(as_bool)
+
+
+def test_new_crypto_toggles_are_known_and_can_be_disabled(tmp_path: Path):
+    cfg_file = tmp_path / "c.yaml"
+    cfg_file.write_text("hooks:\n  crypto:\n    kdf: false\n    keystore: false\n", encoding="utf-8")
+    cfg = load_config(cfg_file)
+    assert cfg.is_hook_enabled("crypto", "kdf") is False
+    assert cfg.is_hook_enabled("crypto", "keystore") is False
+    assert cfg.is_hook_enabled("crypto", "signature") is True
