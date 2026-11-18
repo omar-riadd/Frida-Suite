@@ -19,14 +19,14 @@ A lightweight, local, offline static web application for triaging and inspecting
 - **S3: Virtualized Event Timeline**:
   - High-performance DOM virtualization via `@tanstack/react-virtual` maintaining ~30 DOM rows.
   - Formatted local timestamps with UTC tooltip inspection.
-  - Search input debounced by 150 ms with `/` keyboard shortcut.
+  - Search input debounced by 150 ms with `/` keyboard shortcut; matches hook, class, method, summary, argument values and stack trace frames.
   - Category filter toggles (`crypto`, `tamper`, `session`) and hook multi-select.
 - **S4: Event Detail Pane**:
   - Structured arguments table with per-hook schema awareness and generic key/value fallback.
-  - `HexView`: 16-bytes/line layout with offsets, ASCII toggle, copy button, and truncation indicators.
+  - `HexView`: 16-bytes/line layout with offsets, ASCII toggle, Copy hex / Copy Base64, "Download .bin" (in-memory blob, no network), and truncation indicators.
   - `StackTrace`: Framework frames dimmed, app call-site automatically detected and highlighted.
   - Single-click "Copy event JSON" and hex values.
-  - Responsive layout (side-by-side on desktop, modal overlay on viewports < 1024px).
+  - Responsive layout (side-by-side on desktop, modal overlay on viewports < 1024px). The overlay traps focus, closes on `Esc` or backdrop click, and returns focus to the timeline.
 - **Accessibility & Keyboard Navigation**:
   - Full keyboard triage (`↑/↓` or `j/k` to navigate, `Enter` to view detail, `Esc` to close pane/clear search).
   - Formally audited against WCAG 2.2 AA standards with Axe-core (0 violations).
