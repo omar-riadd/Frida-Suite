@@ -40,9 +40,10 @@ Session logs captured during authorized security testing may contain sensitive a
 1. **Zero External Requests**:
    - Built with an offline Content Security Policy (CSP):
      ```text
-     default-src 'self'; connect-src 'none'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'
+     default-src 'self'; connect-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'
      ```
    - `connect-src 'none'` guarantees the browser tab cannot send HTTP requests, telemetry, or WebSocket traffic to external servers.
+   - `style-src 'self'` has no `'unsafe-inline'`: styles ship as a same-origin `.css` file, and React's `style` prop (virtualized rows, progress bar) is applied through the CSSOM, which CSP does not restrict. The policy lives in `OFFLINE_CSP` in `vite.config.ts`.
 2. **Zero Persistence**:
    - The session log is parsed in a Web Worker and held in memory only.
    - Nothing is written to `localStorage`, `IndexedDB`, cookies, or URL query parameters.
