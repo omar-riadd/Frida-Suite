@@ -2,6 +2,7 @@ import { useRef, useCallback, useMemo, type FC, type KeyboardEvent } from 'react
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useSessionStore } from '../../state/session-context';
 import { formatCount } from '../../lib/format';
+import { findEventById, indexOfEvent } from '../../lib/event-index';
 import { EmptyState } from '../../components/EmptyState';
 import { Button } from '../../components/Button';
 import { EventRow } from './EventRow';
@@ -28,7 +29,7 @@ export const Timeline: FC = () => {
   const sessionEvents = state.session?.events;
   const selectedEvent = useMemo(() => {
     if (selectedId === null || !sessionEvents) return null;
-    return sessionEvents.find((e) => e.id === selectedId) ?? null;
+    return findEventById(sessionEvents, selectedId);
   }, [selectedId, sessionEvents]);
 
   const handleSelect = useCallback(
@@ -47,10 +48,8 @@ export const Timeline: FC = () => {
 
     if (filteredEvents.length === 0) return;
 
-    const currentIndex =
-      selectedId !== null
-        ? filteredEvents.findIndex((ev) => ev.id === selectedId)
-        : -1;
+    // O(1): id -> position index is cached per filtered array
+    const currentIndex = indexOfEvent(filteredEvents, selectedId);
 
     let targetIndex = -1;
 
