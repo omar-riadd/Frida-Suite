@@ -13,6 +13,7 @@ that survives an app restart is strong proof the key is baked into the app.
 from __future__ import annotations
 
 import json
+import re
 from collections import defaultdict
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -28,6 +29,25 @@ FRAMEWORK_PREFIXES = (
     "org.apache.harmony.", "com.google.android.gms.", "kotlin.", "kotlinx.", "org.conscrypt.",
     "com.android.org.conscrypt.", "okhttp3.", "okio.", "retrofit2.",
 )
+
+# Native backtrace frames look like "0xe6fc8645 libc.so!access+0x25" (or a bare address).
+_NATIVE_FRAME = re.compile(r"^0x[0-9a-fA-F]+(?:\s+(?P<module>[^!\s]+)!)?")
+# Platform libraries and ART images: a frame inside them is never the app's own code.
+_PLATFORM_NATIVE = re.compile(
+    r"^(libc|libm|libdl|libart|libartbase|libjavacore|libopenjdk|libopenjdkjvm|libandroid_runtime|"
+    r"libbase|libutils|libbinder|libcrypto|libssl|libz|linker(64)?)\.so$|\.(oat|art|odex|vdex)$"
+)
+
+
+def _is_platform_frame(frame: str) -> bool:
+    if frame.startswith(FRAMEWORK_PREFIXES):
+        return True
+    native = _NATIVE_FRAME.match(frame)
+    if native:
+        module = native.group("module")
+        return module is None or bool(_PLATFORM_NATIVE.search(module))
+    return False
+
 
 BLOCK_CIPHERS = {"AES", "AES_128", "AES_192", "AES_256", "DES", "DESEDE", "TRIPLEDES", "BLOWFISH", "RC2"}
 BROKEN_CIPHERS = {"DES", "DESEDE", "TRIPLEDES", "3DES", "RC4", "ARCFOUR", "BLOWFISH", "RC2"}
@@ -120,7 +140,7 @@ def app_frame(event: Dict[str, Any], package: Optional[str] = None) -> Optional[
             if frame.startswith(package + "."):
                 return frame
     for frame in frames:
-        if not frame.startswith(FRAMEWORK_PREFIXES):
+        if not _is_platform_frame(frame):
             return frame
     return None
 

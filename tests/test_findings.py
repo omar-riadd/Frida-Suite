@@ -196,3 +196,13 @@ def test_markdown_report_includes_findings(tmp_path):
     assert result.exit_code == 0
     assert "## Findings" in result.output
     assert "[HIGH] FS-CRYPTO-006" in result.output
+
+
+def test_app_frame_skips_platform_native_frames():
+    native_only = {"stack_trace": ["0xe6fc8645 libc.so!access+0x25",
+                                   "0xda524c8a libjavacore.so!Linux_access+0x5a",
+                                   "0x70a3c8c5 boot-core-libart.oat!art_jni_trampoline+0x95",
+                                   "0xdb246210"]}
+    assert app_frame(native_only) is None
+    with_app_lib = {"stack_trace": ["0xe6fc8645 libc.so!access+0x25", "0x7a10 libnative-lib.so!checkRoot+0x10"]}
+    assert app_frame(with_app_lib) == "0x7a10 libnative-lib.so!checkRoot+0x10"
