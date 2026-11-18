@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Button } from './Button';
 import { Icon } from './Icon';
+import { isAcceptedSessionFile } from '../lib/session-file';
 
 export interface DropZoneProps {
   onFileSelect: (file: File) => void;
@@ -12,10 +13,11 @@ export interface DropZoneProps {
 export const DropZone: React.FC<DropZoneProps> = ({
   onFileSelect,
   disabled = false,
-  accept = '.jsonl,application/x-ndjson,text/plain',
+  accept = '.jsonl,.ndjson,.txt,application/x-ndjson,text/plain',
   className = '',
 }) => {
   const [isDragOver, setIsDragOver] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const handleDragEnter = (e: React.DragEvent<HTMLDivElement>) => {
@@ -34,6 +36,23 @@ export const DropZone: React.FC<DropZoneProps> = ({
     }
   };
 
+  // Drag-and-drop bypasses the input's `accept` filter, and the file picker can be switched
+  // to "All files", so validate here before handing the file to the parser.
+  const selectFiles = (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    if (files.length > 1) {
+      setError('Please drop a single session file.');
+      return;
+    }
+    const file = files[0];
+    if (!isAcceptedSessionFile(file.name)) {
+      setError(`"${file.name}" is not a session log. Expected a .jsonl, .ndjson or .txt file.`);
+      return;
+    }
+    setError(null);
+    onFileSelect(file);
+  };
+
   const handleDragLeave = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.stopPropagation();
@@ -47,17 +66,11 @@ export const DropZone: React.FC<DropZoneProps> = ({
 
     if (disabled) return;
 
-    const files = e.dataTransfer.files;
-    if (files && files.length > 0) {
-      onFileSelect(files[0]);
-    }
+    selectFiles(e.dataTransfer.files);
   };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (files && files.length > 0) {
-      onFileSelect(files[0]);
-    }
+    selectFiles(e.target.files);
     // Reset value so re-selecting the same file triggers change
     if (inputRef.current) {
       inputRef.current.value = '';
@@ -112,6 +125,12 @@ export const DropZone: React.FC<DropZoneProps> = ({
           Choose file
         </Button>
       </div>
+
+      {error && (
+        <p role="alert" className="mt-3 text-xs text-[var(--color-danger)] text-center">
+          {error}
+        </p>
+      )}
     </div>
   );
 };
