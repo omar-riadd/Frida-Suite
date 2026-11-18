@@ -5,6 +5,8 @@ import { formatCount } from '../../lib/format';
 import { findEventById, indexOfEvent } from '../../lib/event-index';
 import { EmptyState } from '../../components/EmptyState';
 import { Button } from '../../components/Button';
+import { ModalDialog } from '../../components/ModalDialog';
+import { DESKTOP_QUERY, useMediaQuery } from '../../lib/use-media-query';
 import { EventRow } from './EventRow';
 import { FilterBar } from './FilterBar';
 import { EventDetail } from '../detail/EventDetail';
@@ -16,6 +18,10 @@ export const Timeline: FC = () => {
   const totalEvents = state.session?.events.length ?? 0;
   const isFiltered = filteredEvents.length !== totalEvents;
   const selectedId = state.selectedEventId;
+  // Render exactly one detail view: the side pane (>= lg) or the modal (< lg). Rendering both
+  // and hiding one with CSS duplicated element ids and left an aria-modal dialog in the DOM.
+  // Without matchMedia (jsdom) we assume desktop.
+  const isDesktop = useMediaQuery(DESKTOP_QUERY, true);
 
   // eslint-disable-next-line react-hooks/incompatible-library
   const virtualizer = useVirtualizer({
@@ -186,32 +192,33 @@ export const Timeline: FC = () => {
         </div>
 
         {/* Right Column: Desktop Detail Pane (≥1024px) */}
-        <div className="hidden lg:flex flex-col min-h-0 lg:w-[45%] xl:w-[40%] shrink-0">
-          {selectedEvent ? (
-            <EventDetail event={selectedEvent} />
-          ) : (
-            <div className="flex-1 flex items-center justify-center border border-border rounded-[6px] bg-surface p-8 text-center">
-              <EmptyState
-                variant="none-selected"
-                title="No event selected"
-                description="Select an event from the timeline to inspect arguments and stack trace."
-              />
-            </div>
-          )}
-        </div>
-
-        {/* Mobile/Tablet Modal Overlay (<1024px) */}
-        {selectedEvent && (
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Event detail overlay"
-            className="lg:hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-xs p-4 flex items-center justify-center"
-          >
-            <div className="w-full max-w-2xl h-[85vh] shadow-2xl">
-              <EventDetail event={selectedEvent} onClose={() => selectEvent(null)} />
-            </div>
+        {isDesktop && (
+          <div className="hidden lg:flex flex-col min-h-0 lg:w-[45%] xl:w-[40%] shrink-0">
+            {selectedEvent ? (
+              <EventDetail event={selectedEvent} />
+            ) : (
+              <div className="flex-1 flex items-center justify-center border border-border rounded-[6px] bg-surface p-8 text-center">
+                <EmptyState
+                  variant="none-selected"
+                  title="No event selected"
+                  description="Select an event from the timeline to inspect arguments and stack trace."
+                />
+              </div>
+            )}
           </div>
+        )}
+
+        {/* Mobile/Tablet Modal Overlay (<1024px): focus trap, Esc/backdrop close, focus return */}
+        {!isDesktop && selectedEvent && (
+          <ModalDialog
+            label="Event detail overlay"
+            onClose={() => selectEvent(null)}
+            returnFocusRef={parentRef}
+            className="lg:hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-xs p-4 flex items-center justify-center"
+            panelClassName="w-full max-w-2xl h-[85vh] shadow-2xl"
+          >
+            <EventDetail event={selectedEvent} onClose={() => selectEvent(null)} />
+          </ModalDialog>
         )}
       </div>
     </div>
