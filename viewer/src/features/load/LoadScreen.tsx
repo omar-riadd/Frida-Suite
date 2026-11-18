@@ -30,6 +30,17 @@ export const LoadScreen: React.FC<LoadScreenProps> = ({
     reset,
   } = useParseFile();
 
+  // `#demo` opens the bundled sample directly, so a demo link needs no extra click.
+  // The fragment is cleared so closing the session returns to the normal load screen.
+  useEffect(() => {
+    if (window.location.hash === '#demo') {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      void loadSampleSession();
+    }
+    // Runs once on mount; loadSampleSession is stable for the screen's lifetime.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     if (status === 'done' && result) {
       onSessionLoaded(result);

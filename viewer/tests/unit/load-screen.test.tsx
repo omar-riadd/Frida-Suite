@@ -133,6 +133,26 @@ describe('LoadScreen Component', () => {
     expect(callArg.events.length).toBeGreaterThanOrEqual(35);
   });
 
+  it('opens the bundled sample when the URL fragment is #demo, then clears it', async () => {
+    window.history.replaceState(null, '', '/#demo');
+    const onSessionLoaded = vi.fn();
+    render(<LoadScreen onSessionLoaded={onSessionLoaded} />);
+
+    await waitFor(() => {
+      expect(onSessionLoaded).toHaveBeenCalled();
+    });
+    expect(onSessionLoaded.mock.calls[0][0].fileName).toBe('sample-session.jsonl');
+    expect(window.location.hash).toBe('');
+  });
+
+  it('does not auto-load without the #demo fragment', async () => {
+    window.history.replaceState(null, '', '/');
+    const onSessionLoaded = vi.fn();
+    render(<LoadScreen onSessionLoaded={onSessionLoaded} />);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(onSessionLoaded).not.toHaveBeenCalled();
+  });
+
   it('shows fatal ErrorBanner when an empty file is loaded', async () => {
     const onSessionLoaded = vi.fn();
     render(<LoadScreen onSessionLoaded={onSessionLoaded} />);
