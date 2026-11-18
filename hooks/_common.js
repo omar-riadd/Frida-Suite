@@ -86,7 +86,8 @@ var FS = (function () {
     /** Hex of bytes[offset, offset+length), capped at max_logged_bytes. Accepts Java arrays and ArrayBuffers. */
     function hex(bytes, offset, length) {
         if (bytes === null || bytes === undefined) return null;
-        if (typeof ArrayBuffer !== "undefined" && bytes instanceof ArrayBuffer) {
+        // readByteArray() returns an ArrayBuffer; detect it without instanceof (realm-safe).
+        if (typeof bytes.byteLength === "number" && typeof bytes.length !== "number") {
             bytes = new Uint8Array(bytes);
         }
         if (typeof bytes.length !== "number") return null;

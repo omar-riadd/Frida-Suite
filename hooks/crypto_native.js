@@ -1,125 +1,171 @@
 /**
  * Frida script for intercepting native OpenSSL/BoringSSL crypto entry points.
- * Hooks: EVP_EncryptUpdate, EVP_DecryptUpdate
+ *
+ *   EVP_EncryptUpdate / EVP_DecryptUpdate      -> crypto.native_evp_update
+ *   EVP_AEAD_CTX_seal / EVP_AEAD_CTX_open      -> crypto.native_aead   (BoringSSL AEAD: AES-GCM,
+ *                                                 ChaCha20-Poly1305; used by TLS and Conscrypt)
+ *
+ * Frida 17 removed the static Module.findExportByName(); exports are resolved through the
+ * Module instance. Libraries loaded after the script starts (dlopen of an app's own
+ * libcrypto, lazily loaded SDKs) are picked up through Process.attachModuleObserver.
+ *
+ * Requires hooks/_common.js (prepended by core/hook_loader.py) for the FS helper object.
  */
 
 (function () {
-    if (typeof Process === "undefined") {
+    if (typeof Process === "undefined" || typeof Interceptor === "undefined" || typeof FS === "undefined") {
+        return;
+    }
+    if (!FS.hookEnabled("crypto", "native")) {
         return;
     }
 
-    if (typeof CONFIG !== "undefined" && CONFIG.hooks && CONFIG.hooks.crypto) {
-        if (CONFIG.hooks.crypto.native === false) {
-            return;
-        }
+    var LIBRARY_PATTERN = /(crypto|ssl|boringssl|conscrypt)/i;
+    var hookedAddresses = {};
+    var hookedLibraries = [];
+
+    function num(p) {
+        if (p === null || p === undefined) return 0;
+        if (typeof p === "number") return p;
+        if (typeof p.toUInt32 === "function") return p.toUInt32();
+        if (typeof p.toInt32 === "function") return p.toInt32();
+        return Number(p) || 0;
     }
 
-    var maxLoggedBytes = (typeof CONFIG !== "undefined" && CONFIG.limits && CONFIG.limits.max_logged_bytes) ? CONFIG.limits.max_logged_bytes : 512;
-
-    function bytesToHex(buffer) {
-        if (!buffer) return null;
-        var bytes = new Uint8Array(buffer);
-        var hex = [];
-        for (var i = 0; i < bytes.length; i++) {
-            var b = bytes[i].toString(16);
-            if (b.length === 1) b = "0" + b;
-            hex.push(b);
-        }
-        return hex.join("");
+    function isNull(p) {
+        return !p || (typeof p.isNull === "function" && p.isNull());
     }
 
-    var candidateNames = ["libcrypto.so", "libssl.so", "libboringssl.so"];
-    var modulesToScan = [];
-
-    for (var i = 0; i < candidateNames.length; i++) {
+    function readHex(p, len) {
+        if (isNull(p) || len <= 0 || typeof p.readByteArray !== "function") return null;
         try {
-            var m = Process.findModuleByName(candidateNames[i]);
-            if (m) {
-                modulesToScan.push(m);
+            return FS.hex(p.readByteArray(Math.min(len, FS.maxLoggedBytes)));
+        } catch (e) {
+            return null;
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Hook definitions
+    // ---------------------------------------------------------------------
+
+    // int EVP_{En,De}cryptUpdate(EVP_CIPHER_CTX *ctx, uint8_t *out, int *out_len, const uint8_t *in, int in_len)
+    function evpUpdate(fn, library) {
+        return {
+            onEnter: function (args) {
+                if (!FS.budget("crypto.native_evp_update")) return;
+                var len = num(args[4]);
+                FS.emit("crypto.native_evp_update", library, fn, {
+                    "function": fn,
+                    library: library,
+                    len: len,
+                    data_hex: readHex(args[3], len)
+                });
             }
-        } catch (e) {}
+        };
     }
 
-    // Fallback: search loaded modules containing crypto/ssl
-    if (modulesToScan.length === 0) {
-        try {
-            var allModules = Process.enumerateModules();
-            for (var j = 0; j < allModules.length; j++) {
-                var lower = allModules[j].name.toLowerCase();
-                if (lower.indexOf("crypto") !== -1 || lower.indexOf("ssl") !== -1) {
-                    modulesToScan.push(allModules[j]);
+    // int EVP_AEAD_CTX_{seal,open}(const EVP_AEAD_CTX *ctx, uint8_t *out, size_t *out_len, size_t max_out_len,
+    //                              const uint8_t *nonce, size_t nonce_len, const uint8_t *in, size_t in_len,
+    //                              const uint8_t *ad, size_t ad_len)
+    function aead(fn, library) {
+        return {
+            onEnter: function (args) {
+                this.report = FS.budget("crypto.native_aead");
+                if (!this.report) return;
+                var inLen = num(args[7]);
+                var nonceLen = num(args[5]);
+                this.out = args[1];
+                this.outLenPtr = args[2];
+                this.fields = {
+                    "function": fn,
+                    library: library,
+                    direction: fn === "EVP_AEAD_CTX_seal" ? "seal" : "open",
+                    len: inLen,
+                    nonce_hex: readHex(args[4], nonceLen),
+                    ad_len: num(args[9]),
+                    data_hex: readHex(args[6], inLen)
+                };
+            },
+            onLeave: function (retval) {
+                if (!this.report) return;
+                var fields = this.fields;
+                fields.ok = num(retval) === 1;
+                if (fields.ok && !isNull(this.outLenPtr)) {
+                    try {
+                        var outLen = num(this.outLenPtr.readPointer());
+                        fields.output_len = outLen;
+                        fields.output_hex = readHex(this.out, outLen);
+                    } catch (e) {}
                 }
+                FS.emit("crypto.native_aead", library, fields["function"], fields);
             }
+        };
+    }
+
+    var TARGETS = [
+        { name: "EVP_EncryptUpdate", build: evpUpdate },
+        { name: "EVP_DecryptUpdate", build: evpUpdate },
+        { name: "EVP_AEAD_CTX_seal", build: aead },
+        { name: "EVP_AEAD_CTX_open", build: aead }
+    ];
+
+    // ---------------------------------------------------------------------
+    // Installation
+    // ---------------------------------------------------------------------
+
+    function hookModule(mod) {
+        if (!mod || !LIBRARY_PATTERN.test(mod.name)) return 0;
+        var count = 0;
+        for (var i = 0; i < TARGETS.length; i++) {
+            var target = TARGETS[i];
+            var addr = null;
+            try {
+                addr = mod.findExportByName(target.name);
+            } catch (e) {}
+            if (isNull(addr)) continue;
+            var key = String(addr);
+            // Several module names can re-export one implementation; hook each address once.
+            if (hookedAddresses[key]) continue;
+            try {
+                Interceptor.attach(addr, target.build(target.name, mod.name));
+                hookedAddresses[key] = true;
+                count++;
+            } catch (e) {}
+        }
+        if (count > 0) {
+            hookedLibraries.push(mod.name);
+        }
+        return count;
+    }
+
+    var initial = 0;
+    try {
+        var modules = Process.enumerateModules();
+        for (var m = 0; m < modules.length; m++) {
+            initial += hookModule(modules[m]);
+        }
+    } catch (e) {}
+
+    var watching = false;
+    if (typeof Process.attachModuleObserver === "function") {
+        try {
+            Process.attachModuleObserver({
+                onAdded: function (mod) {
+                    if (hookModule(mod) > 0) {
+                        FS.note("info", "native_crypto_hooked", "Hooked native crypto in late-loaded " + mod.name + ".");
+                    }
+                }
+            });
+            watching = true;
         } catch (e) {}
     }
 
-    var hookedCount = 0;
-    var targetFunctions = ["EVP_EncryptUpdate", "EVP_DecryptUpdate"];
-
-    for (var mIdx = 0; mIdx < modulesToScan.length; mIdx++) {
-        var mod = modulesToScan[mIdx];
-
-        for (var fIdx = 0; fIdx < targetFunctions.length; fIdx++) {
-            var funcName = targetFunctions[fIdx];
-            var funcPtr = null;
-            try {
-                funcPtr = Module.findExportByName(mod.name, funcName);
-            } catch (findErr) {}
-            if (!funcPtr) {
-                continue;
-            }
-
-            (function (targetFunc, targetMod, ptr) {
-                try {
-                    Interceptor.attach(ptr, {
-                        onEnter: function (args) {
-                            try {
-                                var inPtr = args[3];
-                                var inLen = (args[4] && typeof args[4].toInt32 === "function") ? args[4].toInt32() : Number(args[4] || 0);
-                                var dataHex = null;
-
-                                var isNullPtr = inPtr && (typeof inPtr.isNull === "function" ? inPtr.isNull() : false);
-                                if (inPtr && !isNullPtr && inLen > 0) {
-                                    var readLen = Math.min(inLen, maxLoggedBytes);
-                                    if (typeof inPtr.readByteArray === "function") {
-                                        var buf = inPtr.readByteArray(readLen);
-                                        dataHex = bytesToHex(buf);
-                                    }
-                                }
-
-                                send({
-                                    schema_version: 1,
-                                    timestamp: new Date().toISOString(),
-                                    hook: "crypto.native_evp_update",
-                                    class: targetMod.name,
-                                    method: targetFunc,
-                                    args: {
-                                        function: targetFunc,
-                                        library: targetMod.name,
-                                        len: inLen,
-                                        data_hex: dataHex
-                                    }
-                                });
-                            } catch (err) {}
-                        }
-                    });
-                    hookedCount++;
-                } catch (attachErr) {}
-            })(funcName, mod, funcPtr);
-        }
-    }
-
-    // PCR-010: If no native crypto libraries or symbols were hooked, emit session.note
-    if (hookedCount === 0) {
-        send({
-            schema_version: 1,
-            timestamp: new Date().toISOString(),
-            hook: "session.note",
-            args: {
-                level: "info",
-                code: "native_crypto_absent",
-                message: "Native crypto library/symbols not detected in process."
-            }
-        });
+    if (initial > 0) {
+        FS.note("info", "native_crypto_hooked", "Hooked native crypto in " + hookedLibraries.join(", ") + ".");
+    } else {
+        FS.note("info", "native_crypto_absent",
+            "Native crypto library/symbols not detected in process" +
+            (watching ? "; will hook them if a library loads later." : "."));
     }
 })();
