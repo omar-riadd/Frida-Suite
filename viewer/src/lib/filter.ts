@@ -93,3 +93,11 @@ export function filterEvents(
     return true;
   });
 }
+
+/** True when a single event passes the given filters (same rules as filterEvents). */
+export function eventMatchesFilters(
+  event: ParsedEvent,
+  filters?: Partial<EventFilters>,
+): boolean {
+  return filterEvents([event], filters).length === 1;
+}

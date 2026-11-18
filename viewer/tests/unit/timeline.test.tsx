@@ -271,6 +271,45 @@ describe('Timeline component', () => {
     expect(screen.getByRole('status').textContent).toContain(`${events.length} events`);
   });
 
+  it('drops a selection that the new filter hides (no phantom detail / activedescendant)', () => {
+    const { fileName, events } = loadFixture('small.jsonl');
+    const initialValue = createInitialState(fileName, events);
+
+    const TamperOnly: React.FC = () => {
+      const { setFilter } = useSessionStore();
+      return (
+        <button data-testid="tamper-only" onClick={() => setFilter({ categories: ['tamper'] })}>
+          tamper only
+        </button>
+      );
+    };
+
+    render(
+      <SessionProvider initialValue={initialValue}>
+        <TamperOnly />
+        <Timeline />
+      </SessionProvider>,
+    );
+
+    const listbox = screen.getByRole('listbox', { name: /events timeline/i });
+    // First event is session.start (category "session"), which the tamper filter hides
+    fireEvent.keyDown(listbox, { key: 'Home' });
+    expect(listbox.getAttribute('aria-activedescendant')).toBe(`event-row-${events[0].id}`);
+
+    fireEvent.click(screen.getByTestId('tamper-only'));
+
+    const filteredListbox = screen.getByRole('listbox', { name: /events timeline/i });
+    expect(filteredListbox.getAttribute('aria-activedescendant')).toBeNull();
+    expect(screen.queryByRole('region', { name: /event details/i })).toBeNull();
+
+    // Keyboard navigation now starts from the first visible (filtered) event
+    fireEvent.keyDown(filteredListbox, { key: 'ArrowDown' });
+    const firstTamper = events.find((e) => e.hook.startsWith('tamper.'))!;
+    expect(filteredListbox.getAttribute('aria-activedescendant')).toBe(
+      `event-row-${firstTamper.id}`,
+    );
+  });
+
   it('renders fewer than 50 DOM rows for a 10,000-event session (virtualization budget)', () => {
     const syntheticEvents: ParsedEvent[] = Array.from({ length: 10000 }, (_, i) => ({
       id: i + 1,
