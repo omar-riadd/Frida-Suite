@@ -184,6 +184,10 @@ describe('ErrorBanner component', () => {
 
     expect(screen.getByText(/bad line numbers \(3\):/i)).toBeTruthy()
     expect(screen.getByText(/4, 12, 19/i)).toBeTruthy()
+    // The scrollable list is a named, keyboard-focusable region
+    expect(
+      screen.getByRole('region', { name: /bad line numbers/i }).getAttribute('tabindex'),
+    ).toBe('0')
 
     const continueBtn = screen.getByRole('button', {
       name: /continue with valid events/i,

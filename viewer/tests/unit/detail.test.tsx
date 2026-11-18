@@ -101,6 +101,11 @@ describe('StackTrace component and call site detection', () => {
     // Now all 3 frames are visible in expanded list
     expect(screen.getByText(/Cipher\.java:123/)).toBeTruthy();
     expect(screen.getByText(/Activity\.java:456/)).toBeTruthy();
+
+    // Toggle is wired to the (keyboard-scrollable) frames region
+    const region = screen.getByRole('region', { name: /full stack trace/i });
+    expect(toggleButton.getAttribute('aria-controls')).toBe(region.id);
+    expect(region.getAttribute('tabindex')).toBe('0');
   });
 });
 

@@ -435,7 +435,12 @@ export const Overview: React.FC = () => {
                   No runtime notices or limitations recorded.
                 </p>
               ) : (
-                <div className="flex flex-col gap-2.5 max-h-56 overflow-y-auto pr-1">
+                <div
+                  role="region"
+                  aria-label="Tool notices"
+                  tabIndex={0}
+                  className="flex flex-col gap-2.5 max-h-56 overflow-y-auto pr-1 focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--color-focus)]"
+                >
                   {stats.tool_notes.map((note, idx) => (
                     <div
                       key={idx}
