@@ -206,3 +206,17 @@ def test_app_frame_skips_platform_native_frames():
     assert app_frame(native_only) is None
     with_app_lib = {"stack_trace": ["0xe6fc8645 libc.so!access+0x25", "0x7a10 libnative-lib.so!checkRoot+0x10"]}
     assert app_frame(with_app_lib) == "0x7a10 libnative-lib.so!checkRoot+0x10"
+
+
+def test_analyze_accepts_a_directory(tmp_path):
+    a = write_session(tmp_path / "a.jsonl", [cipher_init(key_fingerprint="feedbeef")], "A")
+    write_session(tmp_path / "b.jsonl", [cipher_init(key_fingerprint="feedbeef")], "B")
+    (tmp_path / "notes.txt").write_text("ignored", encoding="utf-8")
+    result = CliRunner().invoke(cli, ["analyze", str(tmp_path)])
+    assert result.exit_code == 0, result.output
+    assert "FS-CRYPTO-007" in result.output  # cross-session rule needs both files
+
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    assert CliRunner().invoke(cli, ["analyze", str(empty)]).exit_code != 0
+    assert a.exists()

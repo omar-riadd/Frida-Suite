@@ -157,7 +157,7 @@ def report_cmd(session_log: str, out: Optional[str], fmt: Optional[str]):
 
 
 @cli.command("analyze")
-@click.argument("session_logs", nargs=-1, required=True, type=click.Path(exists=True, dir_okay=False))
+@click.argument("session_logs", nargs=-1, required=True, type=click.Path(exists=True))
 @click.option("--format", "-f", "fmt", type=click.Choice(["text", "json", "sarif"]), default="text",
               show_default=True, help="Output format. SARIF uploads to GitHub code scanning.")
 @click.option("--out", "-o", type=click.Path(dir_okay=False), help="Write output to a file instead of stdout.")
@@ -167,15 +167,23 @@ def report_cmd(session_log: str, out: Optional[str], fmt: Optional[str]):
 def analyze_cmd(session_logs, fmt: str, out: Optional[str], fail_on: str):
     """Rate session logs into MASVS/CWE-mapped findings.
 
-    Pass several sessions of the same app to catch keys that survive app restarts.
+    Pass several sessions of the same app (or a directory of them) to catch keys that
+    survive app restarts.
     """
     from pathlib import Path
 
     from report.findings import analyze_sessions, meets_threshold
     from report.formats import FORMATTERS
 
+    paths = []
+    for item in session_logs:
+        p = Path(item)
+        paths.extend(sorted(p.glob("*.jsonl")) if p.is_dir() else [p])
+    if not paths:
+        raise click.ClickException("No .jsonl session logs found.")
+
     try:
-        findings = analyze_sessions(session_logs)
+        findings = analyze_sessions(paths)
     except OSError as err:
         raise click.ClickException(f"Failed to read session log: {err}")
 
