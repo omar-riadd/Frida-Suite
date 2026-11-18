@@ -202,8 +202,13 @@ def generate_report(
     output_md: Optional[str | Path] = None,
 ) -> str:
     """Read a session log, generate summary stats, and produce a Markdown report."""
+    from report.findings import analyze_sessions, severity_counts
+
     metadata, events = parse_session_log(input_jsonl)
     summary = generate_summary_stats(events, metadata)
+    findings = analyze_sessions([input_jsonl])
+    summary["findings"] = findings
+    summary["finding_counts"] = severity_counts(findings)
     report_content = render_report(summary, metadata)
 
     if output_md:

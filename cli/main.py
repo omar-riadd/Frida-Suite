@@ -140,6 +140,41 @@ def report_cmd(session_log: str, out: Optional[str]):
         raise click.ClickException(f"Failed to generate report: {err}")
 
 
+@cli.command("analyze")
+@click.argument("session_logs", nargs=-1, required=True, type=click.Path(exists=True, dir_okay=False))
+@click.option("--format", "-f", "fmt", type=click.Choice(["text", "json", "sarif"]), default="text",
+              show_default=True, help="Output format. SARIF uploads to GitHub code scanning.")
+@click.option("--out", "-o", type=click.Path(dir_okay=False), help="Write output to a file instead of stdout.")
+@click.option("--fail-on", type=click.Choice(["critical", "high", "medium", "low", "info", "never"]),
+              default="never", show_default=True,
+              help="Exit with code 2 when a finding at or above this severity exists (CI gating).")
+def analyze_cmd(session_logs, fmt: str, out: Optional[str], fail_on: str):
+    """Rate session logs into MASVS/CWE-mapped findings.
+
+    Pass several sessions of the same app to catch keys that survive app restarts.
+    """
+    from pathlib import Path
+
+    from report.findings import analyze_sessions, meets_threshold
+    from report.formats import FORMATTERS
+
+    try:
+        findings = analyze_sessions(session_logs)
+    except OSError as err:
+        raise click.ClickException(f"Failed to read session log: {err}")
+
+    rendered = FORMATTERS[fmt](findings)
+    if out:
+        Path(out).parent.mkdir(parents=True, exist_ok=True)
+        Path(out).write_text(rendered, encoding="utf-8")
+        click.echo(f"{len(findings)} finding(s) written to: {out}")
+    else:
+        click.echo(rendered, nl=False)
+
+    if fail_on != "never" and meets_threshold(findings, fail_on):
+        sys.exit(2)
+
+
 @cli.command("list-hooks")
 @click.option("--config", "-c", type=click.Path(dir_okay=False), help="Path to config YAML file.")
 def list_hooks_cmd(config: Optional[str]):

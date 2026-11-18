@@ -14,6 +14,37 @@
 
 ---
 
+## Findings
+{% if summary.findings %}
+| Severity | Count |
+|---|---|
+{% for sev, n in summary.finding_counts.items() %}
+{% if n %}
+| {{ sev | capitalize }} | {{ n }} |
+{% endif %}
+{% endfor %}
+
+{% for f in summary.findings %}
+### [{{ f.severity | upper }}] {{ f.rule_id }}: {{ f.title }}
+- **Standard:** {{ f.masvs }}{% if f.cwe %}, {{ f.cwe }}{% endif %}; {{ f.occurrences }} occurrence(s)
+- **Why it matters:** {{ f.description }}
+- **Fix:** {{ f.recommendation }}
+- **Evidence:**
+{% for ev in f.evidence[:5] %}
+  - line {{ ev.line }}{% if ev.timestamp %} ({{ ev.timestamp }}){% endif %}: `{{ ev.detail }}`{% if ev.app_frame %} at `{{ ev.app_frame }}`{% endif %}
+
+{% endfor %}
+{% if f.occurrences > 5 %}
+  - ...and {{ f.occurrences - 5 }} more
+{% endif %}
+
+{% endfor %}
+{% else %}
+*(No findings: no weak cryptography or notable controls were observed in this session.)*
+{% endif %}
+
+---
+
 ## 2. Cryptographic Activity Summary
 - **Total Crypto Calls:** {{ summary.counts_by_category.crypto or 0 }}
 - **Distinct Algorithms Identified:**
