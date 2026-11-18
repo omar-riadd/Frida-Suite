@@ -260,3 +260,49 @@ describe('Generated fixtures validation', () => {
     expect(errors).toBe(5);
   });
 });
+
+describe('schemas for the KDF, signature, keystore, random and AEAD hooks', () => {
+  // Shapes match what hooks/crypto.js and hooks/crypto_native.js emit (see tests/test_crypto_*.py).
+  const samples: Record<string, unknown> = {
+    'crypto.kdf_generatesecret': {
+      algorithm: 'PBKDF2WithHmacSHA1', iteration_count: 1000, key_length_bits: 256,
+      salt_len: 2, salt_hex: 'abcd', password_len: 7, derived_key_hex: '[redacted]', key_fingerprint: '0a1b2c3d',
+    },
+    'crypto.signature_init': { algorithm: 'SHA256withRSA', mode: 'SIGN', key_algorithm: 'RSA' },
+    'crypto.signature_sign': { algorithm: 'SHA256withRSA', signature_len: 256 },
+    'crypto.signature_verify': { algorithm: 'SHA256withRSA', verified: true },
+    'crypto.keypair_generate': { algorithm: 'RSA', key_bits: 2048, provider: 'AndroidOpenSSL' },
+    'crypto.keystore_getinstance': { type: 'AndroidKeyStore' },
+    'crypto.keystore_access': { operation: 'getKey', alias: 'k1', type: 'AndroidKeyStore', key_algorithm: 'AES', found: true },
+    'crypto.keystore_keyspec': {
+      alias: 'auth_key', purposes: ['ENCRYPT', 'DECRYPT'], key_size: 256, block_modes: ['GCM'],
+      paddings: ['NoPadding'], digests: [], user_auth_required: false, strongbox_backed: false,
+    },
+    'crypto.securerandom_seed': { method: 'setSeed', seed_len: 8, seed_hex: '[redacted]' },
+    'crypto.cipher_update_aad': { input_len: 12, input_hex: '00' },
+    'crypto.native_aead': {
+      function: 'EVP_AEAD_CTX_seal', library: 'libcrypto.so', direction: 'seal', len: 3,
+      nonce_hex: '01'.repeat(12), ad_len: 5, data_hex: '686921', ok: true, output_len: 19, output_hex: 'c1c2',
+    },
+    'crypto.cipher_init': { opmode: 'UNKNOWN', transformation: 'AES/GCM/NoPadding', tag_len_bits: 128 },
+  };
+
+  for (const [hook, args] of Object.entries(samples)) {
+    it(`accepts ${hook}`, () => {
+      expect(parseArgs(hook, args).ok).toBe(true);
+    });
+  }
+
+  it('rejects a malformed signature_init mode', () => {
+    expect(parseArgs('crypto.signature_init', { algorithm: 'x', mode: 'BOTH' }).ok).toBe(false);
+  });
+});
+
+describe('cipher_init opmode pattern', () => {
+  it.each(['ENCRYPT', 'UNWRAP', 'UNKNOWN', 'OPMODE_7'])('accepts %s', (opmode) => {
+    expect(parseArgs('crypto.cipher_init', { opmode }).ok).toBe(true);
+  });
+  it.each(['INVALID_OPMODE', 'OPMODE_', 'encrypt'])('rejects %s', (opmode) => {
+    expect(parseArgs('crypto.cipher_init', { opmode }).ok).toBe(false);
+  });
+});

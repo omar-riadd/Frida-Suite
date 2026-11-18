@@ -60,7 +60,8 @@ export const CipherGetInstanceArgsSchema = z.object({
 
 export const CipherInitArgsSchema = z.object({
   transformation: z.string().optional(),
-  opmode: z.enum(['ENCRYPT', 'DECRYPT', 'WRAP', 'UNWRAP']),
+  // ENCRYPT | DECRYPT | WRAP | UNWRAP, or UNKNOWN / OPMODE_<n> for non-standard modes.
+  opmode: z.string().regex(/^(ENCRYPT|DECRYPT|WRAP|UNWRAP|UNKNOWN|OPMODE_-?\d+)$/),
   key_algorithm: z.string().optional(),
   key_hex: z.string().optional(),
   key_length: z.number().int().optional(),
@@ -127,6 +128,89 @@ export const NativeEvpUpdateArgsSchema = z.object({
   data_hex: z.string().optional(),
 });
 
+export const NativeAeadArgsSchema = z.object({
+  function: z.string(),
+  library: z.string(),
+  direction: z.enum(['seal', 'open']),
+  len: z.number().int(),
+  nonce_hex: z.string().optional(),
+  ad_len: z.number().int().optional(),
+  data_hex: z.string().optional(),
+  ok: z.boolean().optional(),
+  output_len: z.number().int().optional(),
+  output_hex: z.string().optional(),
+});
+
+export const CipherUpdateAadArgsSchema = z.object({
+  input_len: z.number().int(),
+  input_hex: z.string().optional(),
+});
+
+export const KdfGenerateSecretArgsSchema = z.object({
+  algorithm: z.string(),
+  iteration_count: z.number().int().optional(),
+  key_length_bits: z.number().int().optional(),
+  salt_len: z.number().int().optional(),
+  salt_hex: z.string().optional(),
+  password_len: z.number().int().optional(),
+  password: z.string().optional(),
+  derived_key_hex: z.string().optional(),
+  key_fingerprint: z.string().optional(),
+});
+
+export const SignatureInitArgsSchema = z.object({
+  algorithm: z.string(),
+  mode: z.enum(['SIGN', 'VERIFY']),
+  key_algorithm: z.string().optional(),
+  key_source: z.string().optional(),
+});
+
+export const SignatureSignArgsSchema = z.object({
+  algorithm: z.string(),
+  signature_len: z.number().int(),
+});
+
+export const SignatureVerifyArgsSchema = z.object({
+  algorithm: z.string(),
+  verified: z.boolean(),
+});
+
+export const KeyPairGenerateArgsSchema = z.object({
+  algorithm: z.string(),
+  key_bits: z.number().int().optional(),
+  provider: z.string().optional(),
+});
+
+export const KeystoreGetInstanceArgsSchema = z.object({
+  type: z.string(),
+});
+
+export const KeystoreAccessArgsSchema = z.object({
+  operation: z.string(),
+  alias: z.string().optional(),
+  type: z.string().optional(),
+  key_algorithm: z.string().optional(),
+  found: z.boolean().optional(),
+});
+
+export const KeystoreKeySpecArgsSchema = z.object({
+  alias: z.string().optional(),
+  purposes: z.array(z.string()),
+  key_size: z.number().int().optional(),
+  block_modes: z.array(z.string()),
+  paddings: z.array(z.string()),
+  digests: z.array(z.string()),
+  user_auth_required: z.boolean().optional(),
+  randomized_encryption_required: z.boolean().optional(),
+  strongbox_backed: z.boolean().optional(),
+});
+
+export const SecureRandomSeedArgsSchema = z.object({
+  method: z.string(),
+  seed_len: z.number().int(),
+  seed_hex: z.string().optional(),
+});
+
 // Anti-Tamper Hooks Args Schemas
 export const RootCheckArgsSchema = z.object({
   technique: z.enum(['file_exists', 'exec', 'build_tags']),
@@ -171,6 +255,17 @@ export const hookArgs = {
   'crypto.keygen_getinstance': KeyGenGetInstanceArgsSchema,
   'crypto.keygen_generatekey': KeyGenGenerateKeyArgsSchema,
   'crypto.native_evp_update': NativeEvpUpdateArgsSchema,
+  'crypto.native_aead': NativeAeadArgsSchema,
+  'crypto.cipher_update_aad': CipherUpdateAadArgsSchema,
+  'crypto.kdf_generatesecret': KdfGenerateSecretArgsSchema,
+  'crypto.signature_init': SignatureInitArgsSchema,
+  'crypto.signature_sign': SignatureSignArgsSchema,
+  'crypto.signature_verify': SignatureVerifyArgsSchema,
+  'crypto.keypair_generate': KeyPairGenerateArgsSchema,
+  'crypto.keystore_getinstance': KeystoreGetInstanceArgsSchema,
+  'crypto.keystore_access': KeystoreAccessArgsSchema,
+  'crypto.keystore_keyspec': KeystoreKeySpecArgsSchema,
+  'crypto.securerandom_seed': SecureRandomSeedArgsSchema,
   'tamper.root_check': RootCheckArgsSchema,
   'tamper.debugger_check': DebuggerCheckArgsSchema,
   'tamper.emulator_check': EmulatorCheckArgsSchema,
