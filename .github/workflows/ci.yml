@@ -6,10 +6,21 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   backend:
-    name: Backend (Python)
-    runs-on: ubuntu-latest
+    name: Backend (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, python: "3.11" }
+          - { os: ubuntu-latest, python: "3.13" }
+          - { os: windows-latest, python: "3.12" }
+          - { os: macos-latest, python: "3.12" }
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -17,20 +28,42 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: ${{ matrix.python }}
           cache: "pip"
 
-      - name: Install dependencies
+      # Hook scripts are executed under Node by the test harness (tests/js/fake_frida.js).
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install package
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
 
       - name: Run pytest
-        run: pytest -v
+        run: pytest -q
+
+      - name: CLI smoke test
+        run: |
+          frida-suite --version
+          frida-suite list-hooks
+          frida-suite analyze sessions/com.android.insecurebankv2_20261116-040806.jsonl -f sarif -o findings.sarif
+
+      # Injects hooks/crypto_native.js into a local process with the real Frida runtime and
+      # checks it captures EVP_EncryptUpdate from OpenSSL loaded after injection.
+      - name: Native hook end-to-end (real Frida)
+        if: runner.os == 'Windows'
+        run: python scripts/e2e_native_local.py
 
   viewer:
-    name: Viewer (React/TypeScript)
-    runs-on: ubuntu-latest
+    name: Viewer (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
     defaults:
       run:
         working-directory: viewer
