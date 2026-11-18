@@ -54,8 +54,16 @@
         // 1. Root Detection Hooks (T-009)
         // ==========================================
         if (rootEnabled) {
-            var ROOT_FILE_INDICATORS = [
-                "/su", "superuser", "supersu", "magisk", "daemonsu", "busybox",
+            // Binaries matched by exact file name ("/su" as a substring also hit paths
+            // like /sdcard/subtitles), plus path fragments for root managers and their
+            // module/hiding frameworks (Magisk, KernelSU, APatch, Zygisk, LSPosed, Riru).
+            var ROOT_BINARIES = {
+                "su": true, "busybox": true, "daemonsu": true, "magisk": true, "magiskhide": true,
+                "magiskpolicy": true, "resetprop": true, "ksud": true, "apd": true
+            };
+            var ROOT_PATH_FRAGMENTS = [
+                "superuser", "supersu", "magisk", "/data/adb/ksu", "/data/adb/ap", "/data/adb/modules",
+                "zygisk", "lsposed", "edxposed", "riru", "shamiko",
                 "/system/xbin/which", "/system/bin/which", "/data/local/su",
                 "/system/sd/xbin/su", "/system/bin/failsafe/su"
             ];
@@ -90,12 +98,22 @@
                     { name: "readlink", pathArg: 0, isSuccess: function (r) { return r.toInt32() >= 0; } },
                     { name: "readlinkat", pathArg: 1, isSuccess: function (r) { return r.toInt32() >= 0; } }
                 ];
-                var reporting = false;
+                // Re-entrancy guard per thread: sending and symbolicating can themselves
+                // open files. A single global flag also silenced checks made concurrently
+                // on other threads, which is exactly when root detectors run in parallel.
+                var busyThreads = {};
+                function currentThread() {
+                    try { return Process.getCurrentThreadId(); } catch (e) { return 0; }
+                }
 
                 function matchesRootIndicator(path) {
                     var lowerPath = path.toLowerCase();
-                    for (var i = 0; i < ROOT_FILE_INDICATORS.length; i++) {
-                        if (lowerPath.indexOf(ROOT_FILE_INDICATORS[i]) !== -1) {
+                    var base = lowerPath.substring(lowerPath.lastIndexOf("/") + 1);
+                    if (ROOT_BINARIES[base] === true) {
+                        return true;
+                    }
+                    for (var i = 0; i < ROOT_PATH_FRAGMENTS.length; i++) {
+                        if (lowerPath.indexOf(ROOT_PATH_FRAGMENTS[i]) !== -1) {
                             return true;
                         }
                     }
@@ -139,7 +157,8 @@
                         Interceptor.attach(addr, {
                             onEnter: function (args) {
                                 this.rootPath = null;
-                                if (reporting) {
+                                this.tid = currentThread();
+                                if (busyThreads[this.tid]) {
                                     return;
                                 }
                                 try {
@@ -154,10 +173,10 @@
                                 } catch (e) {}
                             },
                             onLeave: function (retval) {
-                                if (this.rootPath === null || reporting) {
+                                if (this.rootPath === null || busyThreads[this.tid]) {
                                     return;
                                 }
-                                reporting = true;
+                                busyThreads[this.tid] = true;
                                 try {
                                     var exists = false;
                                     if (target.isSuccess) {
@@ -180,7 +199,7 @@
                                         stack_trace: this.rootTrace
                                     });
                                 } catch (e) {}
-                                reporting = false;
+                                delete busyThreads[this.tid];
                             }
                         });
                     } catch (e) {}
