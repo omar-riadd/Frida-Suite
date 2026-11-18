@@ -125,6 +125,24 @@ describe('EventRow component', () => {
     expect(onSelect).toHaveBeenCalledWith(42);
   });
 
+  it('positions itself from numeric virtualizer props', () => {
+    render(
+      <EventRow
+        event={mockEvent}
+        index={3}
+        totalCount={10}
+        isSelected={false}
+        onSelect={vi.fn()}
+        virtualStart={84}
+        virtualSize={28}
+      />,
+    );
+    const row = screen.getByRole('option');
+    expect(row.style.position).toBe('absolute');
+    expect(row.style.height).toBe('28px');
+    expect(row.style.transform).toBe('translateY(84px)');
+  });
+
   it('renders selected visual state and aria-selected="true"', () => {
     const onSelect = vi.fn();
     render(
