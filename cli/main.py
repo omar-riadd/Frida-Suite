@@ -123,21 +123,37 @@ def spawn_cmd(**kwargs):
 
 @cli.command("report")
 @click.argument("session_log", type=click.Path(exists=True, dir_okay=False))
-@click.option("--out", "-o", type=click.Path(dir_okay=False), help="Output path for report markdown file.")
-def report_cmd(session_log: str, out: Optional[str]):
-    """Generate Markdown summary from a session JSONL log."""
-    from report.generator import generate_report, ReportError
+@click.option("--out", "-o", type=click.Path(dir_okay=False), help="Write the report to this file.")
+@click.option("--format", "-f", "fmt", type=click.Choice(["md", "html"]), default=None,
+              help="Report format (default: html when --out ends in .html, else md).")
+def report_cmd(session_log: str, out: Optional[str], fmt: Optional[str]):
+    """Generate a Markdown or self-contained HTML report from a session log."""
+    from pathlib import Path
+
+    from report.generator import ReportError, generate_report
+
+    if fmt is None:
+        fmt = "html" if out and out.lower().endswith((".html", ".htm")) else "md"
 
     try:
-        report_md = generate_report(session_log, out)
-        if out:
-            click.echo(f"Report written to: {out}")
+        if fmt == "html":
+            from report.html_report import render_html
+
+            content = render_html(session_log)
+            if out:
+                Path(out).parent.mkdir(parents=True, exist_ok=True)
+                Path(out).write_text(content, encoding="utf-8")
         else:
-            click.echo(report_md)
+            content = generate_report(session_log, out)
     except ReportError as err:
         raise click.ClickException(str(err))
     except Exception as err:
         raise click.ClickException(f"Failed to generate report: {err}")
+
+    if out:
+        click.echo(f"Report written to: {out}")
+    else:
+        click.echo(content)
 
 
 @cli.command("analyze")
