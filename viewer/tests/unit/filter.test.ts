@@ -110,6 +110,41 @@ describe('filterEvents()', () => {
     ).toHaveLength(1);
   });
 
+  it('matches text that only appears inside stack_trace frames', () => {
+    const withStacks: ParsedEvent[] = [
+      ...sampleEvents,
+      {
+        id: 5,
+        timestamp: '2026-11-02T10:15:04.000+00:00',
+        session_id: 's-1',
+        hook: 'crypto.cipher_do_final',
+        class: 'javax.crypto.Cipher',
+        method: 'doFinal',
+        args: {},
+        stack_trace: [
+          'javax.crypto.Cipher.doFinal(Cipher.java:2056)',
+          'com.example.bank.CryptoHelper.encryptPin(CryptoHelper.java:42)',
+        ],
+      },
+      {
+        id: 6,
+        timestamp: '2026-11-02T10:15:05.000+00:00',
+        session_id: 's-1',
+        hook: 'crypto.cipher_do_final',
+        args: {},
+        stack_trace: [],
+      },
+    ];
+
+    const result = filterEvents(withStacks, { ...DEFAULT_FILTERS, text: 'cryptohelper.encryptpin' });
+    expect(result.map((e) => e.id)).toEqual([5]);
+
+    // An empty stack trace never matches on its own
+    expect(
+      filterEvents(withStacks, { ...DEFAULT_FILTERS, text: 'no-such-frame' }),
+    ).toHaveLength(0);
+  });
+
   it('combines text, categories, and hooks with AND logic', () => {
     const result = filterEvents(sampleEvents, {
       text: 'Cipher',
