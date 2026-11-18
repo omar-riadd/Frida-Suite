@@ -222,3 +222,15 @@ def test_session_ctrl_c_interrupted(tmp_path: Path):
     assert r_end["hook"] == "session.end"
     assert r_end["args"]["reason"] == "interrupted"
     assert r_end["args"]["events_written"] == 1
+
+
+def test_select_device_ignores_local_and_socket_pseudo_devices():
+    # Mirrors frida.enumerate_devices() on a machine with no phone attached.
+    pseudo = [
+        MagicMock(id="local", type="local"),
+        MagicMock(id="socket", type="remote"),
+        MagicMock(id="barebone", type="remote"),
+    ]
+    with patch("core.session.list_devices", return_value=pseudo):
+        with pytest.raises(SessionError, match="No Android device found"):
+            select_device(None)

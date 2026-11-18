@@ -37,6 +37,8 @@ class SessionError(Exception):
     pass
 
 
+_PSEUDO_DEVICE_IDS = {"local", "socket", "barebone"}
+
 _UNSAFE_FILENAME_CHARS = re.compile(r"[^A-Za-z0-9._-]+")
 
 
@@ -80,11 +82,16 @@ def select_device(device_id: Optional[str] = None) -> Any:
     elif len(usb_devices) > 1:
         candidates = usb_devices
     else:
-        non_local = [d for d in devices if d.type in ("usb", "remote")]
-        candidates = non_local if non_local else devices
+        # Frida always exposes built-in pseudo-devices ("local", "socket", "barebone");
+        # they are never picked automatically. Pass --device socket for an adb-forwarded
+        # frida-server.
+        candidates = [d for d in devices if d.type == "remote" and d.id not in _PSEUDO_DEVICE_IDS]
 
     if not candidates:
-        raise SessionError("No devices found. Ensure device is connected and frida-server is running.")
+        raise SessionError(
+            "No Android device found. Connect a device or start an emulator, make sure "
+            "frida-server is running on it, then check with 'frida-suite devices'."
+        )
 
     if len(candidates) == 1:
         return candidates[0]
