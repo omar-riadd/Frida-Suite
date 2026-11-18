@@ -1,10 +1,8 @@
 """Session manager and Frida lifecycle orchestrator for frida-suite."""
 
-import os
+import logging
 import signal
-import sys
 import threading
-import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -19,6 +17,18 @@ from core.framework_detect import (
 )
 from core.hook_loader import load_enabled_hook_scripts
 from core.logger import JSONLLogger
+from core.version import __version__
+
+log = logging.getLogger(__name__)
+
+# frida "detached" reasons that mean the target is gone (vs. us detaching on purpose).
+_TARGET_GONE_REASONS = {
+    "process-terminated",
+    "process-replaced",
+    "connection-terminated",
+    "device-lost",
+    "server-terminated",
+}
 
 
 class SessionError(Exception):
@@ -107,6 +117,9 @@ class Session:
         self.scripts: List[Any] = []
         self._interrupted: bool = False
         self._stop_event = threading.Event()
+        self._stop_lock = threading.Lock()
+        self._stopped: bool = False
+        self._end_reason: str = "normal"
         self._original_sigint = None
 
     def on_message(self, message: Dict[str, Any], data: Any) -> None:
@@ -138,12 +151,53 @@ class Session:
             if logged:
                 self.reporter.on_event(logged)
 
+    def _find_running_pid(self) -> Optional[int]:
+        """Look up the PID of a running app by identifier (attach-by-name fails for some apps)."""
+        try:
+            for app in self.device.enumerate_applications():
+                if getattr(app, "identifier", None) == self.package and getattr(app, "pid", 0) > 0:
+                    return app.pid
+        except Exception as exc:
+            log.debug("enumerate_applications failed: %s", exc)
+        return None
+
+    def _log_session_start(self, framework: str) -> Dict[str, Any]:
+        return self.logger.log_session_start(
+            package=self.package,
+            device_id=self.device.id if self.device is not None else None,
+            mode=self.mode,
+            framework=framework,
+            tool_version=__version__,
+            frida_version=getattr(frida, "__version__", "unknown"),
+            log_raw_keys=self.config.security.log_raw_keys,
+            enabled_hooks=self.config.get_enabled_hooks(),
+        )
+
+    def _log_failed_start(self) -> None:
+        """Write a minimal start/end pair so a failed run still leaves a valid, parseable log."""
+        self._log_session_start("unknown")
+        self.logger.log_session_end(reason="target_exited")
+
+    def _on_detached(self, reason: Any, *_crash: Any) -> None:
+        """Frida callback (runs on a Frida thread) when the session is detached."""
+        reason_str = str(reason)
+        if reason_str in _TARGET_GONE_REASONS:
+            self._end_reason = "target_exited"
+            print(f"\n[!] Target detached ({reason_str}). Finalizing session...")
+        self._stop_event.set()
+
     def _setup_signal_handler(self) -> None:
-        """Register clean SIGINT handler for Ctrl+C."""
+        """Register a Ctrl+C handler that only *requests* a stop.
+
+        The actual teardown happens on the main loop in run(); doing Frida detach work
+        inside a signal handler can re-enter stop() while it is already running.
+        """
         def sigint_handler(signum, frame):
+            if self._stop_event.is_set():
+                return
             self._interrupted = True
+            self._end_reason = "interrupted"
             print("\nInterrupt received (Ctrl+C). Terminating session...")
-            self.stop(reason="interrupted")
             self._stop_event.set()
 
         try:
@@ -170,64 +224,39 @@ class Session:
                 try:
                     self.frida_session = self.device.attach(self.package)
                 except frida.ProcessNotFoundError:
-                    target_pid = None
-                    try:
-                        for app in self.device.enumerate_applications():
-                            if getattr(app, "identifier", None) == self.package and getattr(app, "pid", 0) > 0:
-                                target_pid = app.pid
-                                break
-                    except Exception:
-                        pass
-                    if target_pid is not None:
-                        self.frida_session = self.device.attach(target_pid)
-                    else:
+                    target_pid = self._find_running_pid()
+                    if target_pid is None:
                         raise
+                    self.frida_session = self.device.attach(target_pid)
             elif self.mode == "spawn":
                 spawned_pid = self.device.spawn([self.package])
                 self.frida_session = self.device.attach(spawned_pid)
-        except frida.ProcessNotFoundError as exc:
-            self.logger.log_session_start(
-                package=self.package,
-                device_id=self.device.id,
-                mode=self.mode,
-                framework="unknown",
-                tool_version="0.1.0",
-                frida_version=getattr(frida, "__version__", "unknown"),
-                log_raw_keys=self.config.security.log_raw_keys,
-                enabled_hooks=self.config.get_enabled_hooks(),
-            )
-            self.logger.log_session_end(reason="target_exited")
-            raise SessionError(
-                f"Target package '{self.package}' is not running. Use 'frida-suite spawn {self.package}' to launch it."
-            ) from exc
-        except frida.ServerNotRunningError as exc:
-            self.logger.log_session_start(
-                package=self.package,
-                device_id=self.device.id,
-                mode=self.mode,
-                framework="unknown",
-                tool_version="0.1.0",
-                frida_version=getattr(frida, "__version__", "unknown"),
-                log_raw_keys=self.config.security.log_raw_keys,
-                enabled_hooks=self.config.get_enabled_hooks(),
-            )
-            self.logger.log_session_end(reason="target_exited")
-            raise SessionError(
-                f"frida-server is not running on device '{self.device.id}'. Start frida-server with root privileges."
-            ) from exc
         except Exception as exc:
-            self.logger.log_session_start(
-                package=self.package,
-                device_id=self.device.id,
-                mode=self.mode,
-                framework="unknown",
-                tool_version="0.1.0",
-                frida_version=getattr(frida, "__version__", "unknown"),
-                log_raw_keys=self.config.security.log_raw_keys,
-                enabled_hooks=self.config.get_enabled_hooks(),
-            )
-            self.logger.log_session_end(reason="target_exited")
+            # A spawned process that we failed to attach to stays suspended forever; kill it.
+            if spawned_pid is not None:
+                try:
+                    self.device.kill(spawned_pid)
+                except Exception as kill_exc:
+                    log.debug("could not kill suspended pid %s: %s", spawned_pid, kill_exc)
+            self._log_failed_start()
+            if isinstance(exc, frida.ProcessNotFoundError):
+                raise SessionError(
+                    f"Target package '{self.package}' is not running. "
+                    f"Use 'frida-suite spawn {self.package}' to launch it."
+                ) from exc
+            if isinstance(exc, frida.ServerNotRunningError):
+                raise SessionError(
+                    f"frida-server is not running on device '{self.device.id}'. "
+                    "Start frida-server with root privileges (see 'frida-suite doctor')."
+                ) from exc
             raise SessionError(f"Failed to {self.mode} target '{self.package}': {exc}") from exc
+
+        # End the session on its own when the target dies or the device goes away,
+        # instead of waiting forever for a Ctrl+C that the user has no reason to press.
+        try:
+            self.frida_session.on("detached", self._on_detached)
+        except Exception as exc:
+            log.debug("could not register detached handler: %s", exc)
 
         # Pre-flight framework detection (T-004a)
         detected_framework = framework or detect_framework(self.frida_session)
@@ -240,20 +269,11 @@ class Session:
                 mod_names = probe.exports_sync.list_modules()
                 probe.unload()
                 detected_framework = detect_framework_from_modules(mod_names)
-            except Exception:
-                pass
+            except Exception as exc:
+                log.debug("module probe for framework detection failed: %s", exc)
 
         # Log session.start event with detected framework as first record
-        start_rec = self.logger.log_session_start(
-            package=self.package,
-            device_id=self.device.id,
-            mode=self.mode,
-            framework=detected_framework,
-            tool_version="0.1.0",
-            frida_version=getattr(frida, "__version__", "unknown"),
-            log_raw_keys=self.config.security.log_raw_keys,
-            enabled_hooks=self.config.get_enabled_hooks(),
-        )
+        start_rec = self._log_session_start(detected_framework)
         self.reporter.on_event(start_rec)
 
         # Static SSL Pinning check if APK or decompiled target is provided (T-010)
@@ -292,7 +312,7 @@ class Session:
                 script.load()
                 self.scripts.append(script)
             except Exception as exc:
-                self.logger.log_event({
+                note = self.logger.log_event({
                     "hook": "session.note",
                     "args": {
                         "level": "warning",
@@ -300,6 +320,8 @@ class Session:
                         "message": f"Failed to inject {script_name}: {exc}",
                     },
                 })
+                if note:
+                    self.reporter.on_event(note)
 
         # Resume spawned process after all scripts are loaded so startup hooks fire
         if spawned_pid is not None:
@@ -311,42 +333,51 @@ class Session:
         self._setup_signal_handler()
 
     def run(self, wait_seconds: Optional[float] = None) -> None:
-        """Start the session and block until interrupted or stopped."""
+        """Start the session and block until interrupted, the target exits, or the timeout ends."""
         self.start()
         print(f"Session active on {self.package} [{self.mode}]. Logging to: {self.output_path}")
         print("Press Ctrl+C to stop.")
 
         try:
-            if wait_seconds:
-                self._stop_event.wait(timeout=wait_seconds)
-                self.stop(reason="normal")
-            else:
-                while not self._stop_event.is_set():
-                    time.sleep(0.5)
+            # Short waits keep the main thread responsive to signals on every platform.
+            remaining = wait_seconds or None
+            while not self._stop_event.is_set():
+                step = 0.25 if remaining is None else min(0.25, remaining)
+                self._stop_event.wait(timeout=step)
+                if remaining is not None:
+                    remaining -= step
+                    if remaining <= 0:
+                        break
         except KeyboardInterrupt:
-            self.stop(reason="interrupted")
+            self._end_reason = "interrupted"
         finally:
+            self.stop(reason=self._end_reason)
             self._restore_signal_handler()
 
     def stop(self, reason: str = "normal") -> None:
-        """Cleanly detach session, close scripts, and finalize log file."""
-        for script in self.scripts:
-            try:
-                script.unload()
-            except Exception:
-                pass
-        self.scripts.clear()
+        """Cleanly unload scripts, detach, and finalize the log. Safe to call more than once."""
+        with self._stop_lock:
+            if self._stopped:
+                return
+            self._stopped = True
 
-        if self.frida_session:
-            try:
-                self.frida_session.detach()
-            except Exception:
-                pass
-            self.frida_session = None
+            for script in self.scripts:
+                try:
+                    script.unload()
+                except Exception as exc:
+                    log.debug("script unload failed (target may be gone): %s", exc)
+            self.scripts.clear()
 
-        if not self.logger.is_closed:
-            end_rec = self.logger.log_session_end(reason=reason)
-            self.reporter.on_event(end_rec)
-            self.reporter.print_final_summary(output_path=str(self.output_path))
+            if self.frida_session:
+                try:
+                    self.frida_session.detach()
+                except Exception as exc:
+                    log.debug("detach failed (target may be gone): %s", exc)
+                self.frida_session = None
 
-        self._stop_event.set()
+            if not self.logger.is_closed:
+                end_rec = self.logger.log_session_end(reason=reason)
+                self.reporter.on_event(end_rec)
+                self.reporter.print_final_summary(output_path=str(self.output_path))
+
+            self._stop_event.set()
