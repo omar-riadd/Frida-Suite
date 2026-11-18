@@ -1,9 +1,12 @@
 """Hook script loader with configuration injection for frida-suite."""
 
 import json
+import logging
 from pathlib import Path
 from typing import List, Optional
 from core.config import Config, load_config
+
+log = logging.getLogger(__name__)
 
 
 class HookLoaderError(Exception):
@@ -50,26 +53,37 @@ def _get_java_bridge_code() -> str:
                 "  })();\n"
                 "}\n\n"
             )
-    except Exception:
-        pass
+    except Exception as exc:
+        log.warning("Frida Java bridge could not be loaded from frida-tools: %s", exc)
     return ""
 
 
+COMMON_HELPERS = "_common.js"
+
+# Java crypto toggles served by hooks/crypto.js (crypto.native lives in crypto_native.js).
+JAVA_CRYPTO_KEYS = ("cipher", "mac", "digest", "keygen", "kdf", "signature", "keystore", "random")
+
+
+def _read(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8")
+    except Exception as exc:
+        raise HookLoaderError(f"Failed to read hook script {path}: {exc}") from exc
+
+
 def load_hook_script(filename: str, config: Optional[Config] = None) -> str:
-    """Read a JS hook script and inject active runtime CONFIG as a header."""
+    """Build the full source for one hook: CONFIG header, Java bridge, shared helpers, hook body."""
     script_path = get_hook_script_path(filename)
     cfg = config or load_config()
 
-    try:
-        js_code = script_path.read_text(encoding="utf-8")
-    except Exception as exc:
-        raise HookLoaderError(f"Failed to read hook script {script_path}: {exc}") from exc
+    js_code = _read(script_path)
+    common_code = _read(get_hook_script_path(COMMON_HELPERS))
 
     config_json = json.dumps(cfg.to_dict(), indent=2)
     config_header = f"var CONFIG = {config_json};\n\n"
     bridge_header = _get_java_bridge_code() if "Java." in js_code else ""
 
-    return config_header + bridge_header + js_code
+    return config_header + bridge_header + common_code + "\n" + js_code
 
 
 def load_enabled_hook_scripts(config: Optional[Config] = None) -> List[tuple[str, str]]:
@@ -79,8 +93,7 @@ def load_enabled_hook_scripts(config: Optional[Config] = None) -> List[tuple[str
 
     # Check Java crypto hooks: if any Java crypto hook is enabled, load crypto.js
     crypto_hooks = cfg.hooks.get("crypto", {})
-    java_crypto_keys = {"cipher", "mac", "digest", "keygen"}
-    if any(crypto_hooks.get(k, False) for k in java_crypto_keys):
+    if any(crypto_hooks.get(k, False) for k in JAVA_CRYPTO_KEYS):
         crypto_path = get_hooks_dir() / "crypto.js"
         if crypto_path.is_file():
             source = load_hook_script("crypto.js", cfg)
